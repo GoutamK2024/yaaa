@@ -1,8 +1,15 @@
 package llm
 
-import "context"
+import (
+	"context"
 
-type Request string
+	toolpkg "ai_agent/harness/tools"
+)
+
+type Request struct {
+	message []string
+	tools   []toolpkg.Descriptor
+}
 type Response string
 
 type LLM interface {

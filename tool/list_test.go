@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	harness "ai_agent/harness/tools"
+	toolpkg "ai_agent/harness/tools"
 )
 
 func TestFileList_Name(t *testing.T) {
@@ -125,5 +125,5 @@ func TestFileList_Execute_ListFiles(t *testing.T) {
 }
 
 func TestFileList_ImplementsToolInterface(t *testing.T) {
-	var _ harness.Tool = NewList()
+	var _ toolpkg.Tool = NewList()
 }

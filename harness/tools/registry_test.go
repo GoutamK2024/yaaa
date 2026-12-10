@@ -1,4 +1,4 @@
-package harness
+package tool
 
 import (
 	"encoding/json"

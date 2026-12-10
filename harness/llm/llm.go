@@ -7,6 +7,8 @@ import (
 	toolpkg "ai_agent/harness/tools"
 )
 
+type CallID string
+
 type Message interface {
 	Role() string
 	Content() string
@@ -19,6 +21,7 @@ type Request struct {
 
 type ToolCall struct {
 	Name      string
+	CallID    CallID
 	Arguments json.RawMessage
 }
 

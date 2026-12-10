@@ -7,9 +7,9 @@ import (
 
 type fakeTool struct{ name string }
 
-func (f fakeTool) Name() string                  { return f.name }
-func (f fakeTool) Description() json.RawMessage  { return nil }
-func (f fakeTool) Execute(json.RawMessage) error { return nil }
+func (f fakeTool) Name() string                                { return f.name }
+func (f fakeTool) Description() Descriptor                     { return Descriptor{} }
+func (f fakeTool) Execute(json.RawMessage) (ToolResult, error) { return ToolResult{}, nil }
 
 func TestNewRegistryIsEmpty(t *testing.T) {
 	r := NewRegistry()

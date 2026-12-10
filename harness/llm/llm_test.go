@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"encoding/json"
 	"testing"
 )
 
@@ -56,5 +57,23 @@ func TestRequest_Messages(t *testing.T) {
 	}
 	if req.Messages[2].Role() != "tool" {
 		t.Fatalf("third role = %q, want tool", req.Messages[2].Role())
+	}
+}
+
+func TestAssistantMessage(t *testing.T) {
+	tc := ToolCall{Name: "list_files", CallID: "call_1", Arguments: json.RawMessage(`{}`)}
+	msg := NewAssistantMessage("I'll list files", tc)
+	if msg.Role() != "assistant" {
+		t.Fatalf("Role() = %q, want %q", msg.Role(), "assistant")
+	}
+	if msg.Content() != "I'll list files" {
+		t.Fatalf("Content() = %q, want %q", msg.Content(), "I'll list files")
+	}
+	calls := msg.ToolCalls()
+	if len(calls) != 1 {
+		t.Fatalf("len(ToolCalls()) = %d, want 1", len(calls))
+	}
+	if calls[0].Name != "list_files" {
+		t.Fatalf("ToolCall.Name = %q, want %q", calls[0].Name, "list_files")
 	}
 }

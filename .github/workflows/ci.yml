@@ -28,5 +28,7 @@ jobs:
       - name: Test
         run: make test
 
+      - name: Go version
+        run: go version
       - name: Coverage
         run: make coverage

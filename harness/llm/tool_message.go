@@ -5,7 +5,6 @@ type ToolMessage struct {
 	callID  CallID
 }
 
-func (m *ToolMessage) Role() string    { return "tool" }
 func (m *ToolMessage) Content() string { return m.content }
 func (m *ToolMessage) CallID() CallID  { return m.callID }
 

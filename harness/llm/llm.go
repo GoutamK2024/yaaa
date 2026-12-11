@@ -10,7 +10,6 @@ import (
 type CallID string
 
 type Message interface {
-	Role() string
 	Content() string
 }
 

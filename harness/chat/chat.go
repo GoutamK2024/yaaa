@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"strings"
 	"time"
 )
@@ -22,8 +23,8 @@ type KeyCombo struct {
 	Key   rune
 }
 
-type ControlHandler func(chat *Chat, args string) (ControlResult, error)
-type DataHandler func(string) error
+type ControlHandler func(ctx context.Context, chat *Chat, args string) (ControlResult, error)
+type DataHandler func(ctx context.Context, msg string) error
 
 type Chat struct {
 	messages    []Message
@@ -50,7 +51,7 @@ func (c *Chat) AddMessage(role, content string) {
 	})
 }
 
-func (c *Chat) ProcessInput(text string) (ControlResult, error) {
+func (c *Chat) ProcessInput(ctx context.Context, text string) (ControlResult, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return ControlResult{}, nil
@@ -59,16 +60,16 @@ func (c *Chat) ProcessInput(text string) (ControlResult, error) {
 	c.AddMessage("user", text)
 
 	if strings.HasPrefix(text, "/") {
-		return c.handleCommand(text)
+		return c.handleCommand(ctx, text)
 	}
 
 	if c.dataHandler != nil {
-		return ControlResult{}, c.dataHandler(text)
+		return ControlResult{}, c.dataHandler(ctx, text)
 	}
 	return ControlResult{}, nil
 }
 
-func (c *Chat) handleCommand(text string) (ControlResult, error) {
+func (c *Chat) handleCommand(ctx context.Context, text string) (ControlResult, error) {
 	cmd := text
 	args := ""
 	if idx := strings.Index(text, " "); idx >= 0 {
@@ -81,10 +82,10 @@ func (c *Chat) handleCommand(text string) (ControlResult, error) {
 		c.AddMessage("system", "Unknown command: "+cmd)
 		return ControlResult{}, nil
 	}
-	return handler(c, args)
+	return handler(ctx, c, args)
 }
 
-func (c *Chat) RegisterData(h func(string) error) {
+func (c *Chat) RegisterData(h DataHandler) {
 	c.dataHandler = h
 }
 

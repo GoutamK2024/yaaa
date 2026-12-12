@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"ai_agent/harness"
 	"ai_agent/harness/llm"
@@ -18,7 +20,17 @@ func (stubLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response, 
 }
 
 func main() {
-	ctx := context.Background()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Handle interrupt signals
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		cancel()
+	}()
+
 	l := stubLLM{}
 
 	if err := harness.Start(ctx, l); err != nil {

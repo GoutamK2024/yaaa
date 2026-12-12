@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ type View struct {
 	toast      string
 	ready      bool
 	atBottom   bool
+	ctx        context.Context
 }
 
 func NewView(chat *Chat) *View {
@@ -30,6 +32,10 @@ func NewView(chat *Chat) *View {
 			Padding(0, 1),
 		atBottom: true,
 	}
+}
+
+func (v *View) Chat() *Chat {
+	return v.chat
 }
 
 func (v *View) Init() tea.Cmd {
@@ -96,7 +102,7 @@ func (v *View) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			input := strings.TrimSpace(v.chat.Input())
 			if input != "" {
 				v.chat.ClearInput()
-				result, err := v.chat.ProcessInput(input)
+				result, err := v.chat.ProcessInput(v.ctx, input)
 				if err != nil {
 					v.chat.SetError(err)
 				}
@@ -117,7 +123,7 @@ func (v *View) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 		if key.Mod&tea.ModCtrl != 0 && key.Code == 'c' {
-			result, _ := v.chat.ProcessInput("/quit")
+			result, _ := v.chat.ProcessInput(v.ctx, "/quit")
 			if result.ShouldQuit {
 				return v, tea.Quit
 			}
@@ -194,7 +200,8 @@ func (v *View) View() tea.View {
 	return tea.NewView(b.String())
 }
 
-func (v *View) Run() error {
+func (v *View) Run(ctx context.Context) error {
+	v.ctx = ctx
 	p := tea.NewProgram(v)
 	_, err := p.Run()
 	return err

@@ -9,8 +9,29 @@ import (
 
 	"ai_agent/harness"
 	"ai_agent/harness/llm"
-	"ai_agent/tool"
+	toolspkg "ai_agent/harness/tools"
+	toolpkg "ai_agent/tool"
 )
+
+func main() {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	setupSignalHandler(cancel)
+
+	tools := getTools()
+
+	llmClient := createLLM()
+
+	if err := harness.Start(ctx, llmClient, tools); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func createLLM() llm.LLM {
+	return stubLLM{}
+}
 
 type stubLLM struct{}
 
@@ -20,26 +41,16 @@ func (stubLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response, 
 	}, nil
 }
 
-func main() {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+func getTools() []toolspkg.Tool {
+	registry := toolpkg.NewDefaultRegistry()
+	return registry.GetAll()
+}
 
-	// Handle interrupt signals
+func setupSignalHandler(cancel context.CancelFunc) {
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
 	go func() {
 		<-sigCh
 		cancel()
 	}()
-
-	// Get all registered tools
-	registry := tool.NewDefaultRegistry()
-	tools := registry.GetAll()
-
-	l := stubLLM{}
-
-	if err := harness.Start(ctx, l, tools); err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(1)
-	}
 }

@@ -13,7 +13,7 @@ import (
 
 func TestFileList_Name(t *testing.T) {
 
-	l := newFileList()
+	l := newFileListTool()
 
 	name := l.Name()
 
@@ -22,7 +22,7 @@ func TestFileList_Name(t *testing.T) {
 
 func TestFileList_Description_Name(t *testing.T) {
 
-	l := newFileList()
+	l := newFileListTool()
 
 	desc := l.Description()
 
@@ -31,7 +31,7 @@ func TestFileList_Description_Name(t *testing.T) {
 
 func TestFileList_Description_Description(t *testing.T) {
 
-	l := newFileList()
+	l := newFileListTool()
 
 	desc := l.Description()
 
@@ -40,7 +40,7 @@ func TestFileList_Description_Description(t *testing.T) {
 
 func TestFileList_Description_InputSchemaNotNil(t *testing.T) {
 
-	l := newFileList()
+	l := newFileListTool()
 
 	desc := l.Description()
 
@@ -49,7 +49,7 @@ func TestFileList_Description_InputSchemaNotNil(t *testing.T) {
 
 func TestFileList_Description_InputSchemaValidJSON(t *testing.T) {
 
-	l := newFileList()
+	l := newFileListTool()
 
 	desc := l.Description()
 
@@ -59,7 +59,7 @@ func TestFileList_Description_InputSchemaValidJSON(t *testing.T) {
 
 func TestFileList_Description_InputSchemaHasRequiredPath(t *testing.T) {
 
-	l := newFileList()
+	l := newFileListTool()
 
 	desc := l.Description()
 
@@ -72,7 +72,7 @@ func TestFileList_Description_InputSchemaHasRequiredPath(t *testing.T) {
 
 func TestFileList_Execute_EmptyPathReturnsError(t *testing.T) {
 
-	l := newFileList()
+	l := newFileListTool()
 
 	res, err := l.Execute(json.RawMessage(`{}`))
 
@@ -82,7 +82,7 @@ func TestFileList_Execute_EmptyPathReturnsError(t *testing.T) {
 
 func TestFileList_Execute_InvalidJSONReturnsError(t *testing.T) {
 
-	l := newFileList()
+	l := newFileListTool()
 
 	_, err := l.Execute(json.RawMessage(`{invalid`))
 
@@ -95,7 +95,7 @@ func TestFileList_Execute_NotDirectoryReturnsError(t *testing.T) {
 	require.NoError(t, os.WriteFile(tmpFile, []byte("hello"), 0o644))
 	defer os.Remove(tmpFile)
 
-	l := newFileList()
+	l := newFileListTool()
 	cmd := json.RawMessage(`{"path": "` + tmpFile + `"}`)
 
 	res, err := l.Execute(cmd)
@@ -106,7 +106,7 @@ func TestFileList_Execute_NotDirectoryReturnsError(t *testing.T) {
 
 func TestFileList_Execute_NonExistentPathReturnsError(t *testing.T) {
 
-	l := newFileList()
+	l := newFileListTool()
 	cmd := json.RawMessage(`{"path": "/nonexistent/path/12345"}`)
 
 	_, err := l.Execute(cmd)
@@ -121,7 +121,7 @@ func TestFileList_Execute_ListFilesReturnsAllEntries(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "b.txt"), []byte("b"), 0o644))
 	require.NoError(t, os.Mkdir(filepath.Join(tmpDir, "subdir"), 0o755))
 
-	l := newFileList()
+	l := newFileListTool()
 	cmd := json.RawMessage(`{"path": "` + tmpDir + `"}`)
 
 	res, err := l.Execute(cmd)
@@ -139,9 +139,9 @@ func TestFileList_Execute_ListFilesReturnsAllEntries(t *testing.T) {
 }
 
 func TestFileList_ImplementsToolInterface(t *testing.T) {
-	var _ toolpkg.Tool = newFileList()
+	var _ toolpkg.Tool = newFileListTool()
 }
 
-func newFileList() FileList {
+func newFileListTool() FileList {
 	return NewList()
 }

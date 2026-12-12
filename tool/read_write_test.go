@@ -12,7 +12,7 @@ import (
 
 func TestReadFile_Name(t *testing.T) {
 
-	r := newReadFile()
+	r := newReadFileTool()
 
 	name := r.Name()
 
@@ -21,7 +21,7 @@ func TestReadFile_Name(t *testing.T) {
 
 func TestReadFile_Description_Name(t *testing.T) {
 
-	r := newReadFile()
+	r := newReadFileTool()
 
 	desc := r.Description()
 
@@ -30,7 +30,7 @@ func TestReadFile_Description_Name(t *testing.T) {
 
 func TestReadFile_Description_Description(t *testing.T) {
 
-	r := newReadFile()
+	r := newReadFileTool()
 
 	desc := r.Description()
 
@@ -39,7 +39,7 @@ func TestReadFile_Description_Description(t *testing.T) {
 
 func TestReadFile_Description_InputSchemaNotNil(t *testing.T) {
 
-	r := newReadFile()
+	r := newReadFileTool()
 
 	desc := r.Description()
 
@@ -48,7 +48,7 @@ func TestReadFile_Description_InputSchemaNotNil(t *testing.T) {
 
 func TestReadFile_Description_InputSchemaValidJSON(t *testing.T) {
 
-	r := newReadFile()
+	r := newReadFileTool()
 
 	desc := r.Description()
 
@@ -58,7 +58,7 @@ func TestReadFile_Description_InputSchemaValidJSON(t *testing.T) {
 
 func TestReadFile_Description_InputSchemaHasRequiredPath(t *testing.T) {
 
-	r := newReadFile()
+	r := newReadFileTool()
 
 	desc := r.Description()
 
@@ -71,7 +71,7 @@ func TestReadFile_Description_InputSchemaHasRequiredPath(t *testing.T) {
 
 func TestReadFile_Execute_EmptyPathReturnsError(t *testing.T) {
 
-	r := newReadFile()
+	r := newReadFileTool()
 
 	res, err := r.Execute(json.RawMessage(`{}`))
 
@@ -81,7 +81,7 @@ func TestReadFile_Execute_EmptyPathReturnsError(t *testing.T) {
 
 func TestReadFile_Execute_InvalidJSONReturnsError(t *testing.T) {
 
-	r := newReadFile()
+	r := newReadFileTool()
 
 	_, err := r.Execute(json.RawMessage(`{invalid`))
 
@@ -90,7 +90,7 @@ func TestReadFile_Execute_InvalidJSONReturnsError(t *testing.T) {
 
 func TestReadFile_Execute_NonExistentPathReturnsError(t *testing.T) {
 
-	r := newReadFile()
+	r := newReadFileTool()
 	cmd := json.RawMessage(`{"path": "/nonexistent/file.txt"}`)
 
 	res, err := r.Execute(cmd)
@@ -106,7 +106,7 @@ func TestReadFile_Execute_ReadsContent(t *testing.T) {
 	expectedContent := "hello world\nline 2"
 	require.NoError(t, os.WriteFile(filePath, []byte(expectedContent), 0o644))
 
-	r := newReadFile()
+	r := newReadFileTool()
 	cmd := json.RawMessage(`{"path": "` + filePath + `"}`)
 
 	res, err := r.Execute(cmd)
@@ -263,7 +263,7 @@ func TestWriteFile_Execute_NonExistentDirReturnsError(t *testing.T) {
 	assert.Empty(t, res.Content)
 }
 
-func newReadFile() ReadFile {
+func newReadFileTool() ReadFile {
 	return NewReadFile()
 }
 

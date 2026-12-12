@@ -12,7 +12,7 @@ import (
 
 func TestTestRunner_Name(t *testing.T) {
 
-	tr := newTestRunner()
+	tr := newTestRunnerTool()
 
 	name := tr.Name()
 
@@ -21,7 +21,7 @@ func TestTestRunner_Name(t *testing.T) {
 
 func TestTestRunner_Description_Name(t *testing.T) {
 
-	tr := newTestRunner()
+	tr := newTestRunnerTool()
 
 	desc := tr.Description()
 
@@ -30,7 +30,7 @@ func TestTestRunner_Description_Name(t *testing.T) {
 
 func TestTestRunner_Description_Description(t *testing.T) {
 
-	tr := newTestRunner()
+	tr := newTestRunnerTool()
 
 	desc := tr.Description()
 
@@ -39,7 +39,7 @@ func TestTestRunner_Description_Description(t *testing.T) {
 
 func TestTestRunner_Description_InputSchemaNotNil(t *testing.T) {
 
-	tr := newTestRunner()
+	tr := newTestRunnerTool()
 
 	desc := tr.Description()
 
@@ -48,7 +48,7 @@ func TestTestRunner_Description_InputSchemaNotNil(t *testing.T) {
 
 func TestTestRunner_Description_InputSchemaValidJSON(t *testing.T) {
 
-	tr := newTestRunner()
+	tr := newTestRunnerTool()
 
 	desc := tr.Description()
 
@@ -58,7 +58,7 @@ func TestTestRunner_Description_InputSchemaValidJSON(t *testing.T) {
 
 func TestTestRunner_Description_InputSchemaHasPackageProperty(t *testing.T) {
 
-	tr := newTestRunner()
+	tr := newTestRunnerTool()
 
 	desc := tr.Description()
 
@@ -70,7 +70,7 @@ func TestTestRunner_Description_InputSchemaHasPackageProperty(t *testing.T) {
 
 func TestTestRunner_Description_InputSchemaHasVerboseProperty(t *testing.T) {
 
-	tr := newTestRunner()
+	tr := newTestRunnerTool()
 
 	desc := tr.Description()
 
@@ -82,7 +82,7 @@ func TestTestRunner_Description_InputSchemaHasVerboseProperty(t *testing.T) {
 
 func TestTestRunner_Description_InputSchemaHasTimeoutProperty(t *testing.T) {
 
-	tr := newTestRunner()
+	tr := newTestRunnerTool()
 
 	desc := tr.Description()
 
@@ -94,7 +94,7 @@ func TestTestRunner_Description_InputSchemaHasTimeoutProperty(t *testing.T) {
 
 func TestTestRunner_Execute_Passes(t *testing.T) {
 
-	tr := newTestRunner()
+	tr := newTestRunnerTool()
 	cmd := json.RawMessage(`{"package": "ai_agent/harness/tools", "verbose": true}`)
 
 	res, err := tr.Execute(cmd)
@@ -181,7 +181,7 @@ func TestTestRunner_Execute_TimeoutFlag(t *testing.T) {
 
 func TestTestRunner_Execute_InvalidJSONReturnsError(t *testing.T) {
 
-	tr := newTestRunner()
+	tr := newTestRunnerTool()
 
 	_, err := tr.Execute(json.RawMessage(`{invalid`))
 
@@ -208,7 +208,7 @@ func TestTestRunner_Execute_CommandErrorReturnsFailed(t *testing.T) {
 	assert.NotNil(t, out["error"])
 }
 
-func newTestRunner() TestRunner {
+func newTestRunnerTool() TestRunner {
 	return NewTestRunner()
 }
 

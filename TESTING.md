@@ -30,3 +30,15 @@ func TestRegistry_ReturnsToolByName(t *testing.T) {
 - Each test function MUST have exactly one Act phase (one behaviour)
 - Assert phase should contain one primary assertion (supplementary `require` for preconditions is acceptable in Arrange)
 - If you find multiple assertions, split into separate test cases
+
+## Test File Organization
+
+- Place all helper functions (test data builders, response creators, request constructors, etc.) at the end of the test file, after all test functions.
+- This keeps test functions at the top for easy scanning of test coverage.
+
+## Test Data Visibility
+
+- Important test inputs and expected values must be visible in the test (Arrange/Act/Assert), not hidden inside helpers.
+- Helpers may provide defaults only for irrelevant fields. Any value that affects behavior or is asserted must be passed as an argument or set explicitly at the call site.
+- Prefer explicit args/builders over opaque fixtures (e.g. `plainTextResponse("Hello! How can I help?")`, `toolDesc("get_weather", ...)`, `historyRequest(userText, toolCallID, toolName, args, toolResult)`), or `DefaultX().WithY(y)` when many defaults exist.
+- A test should be readable without jumping to helper definitions to understand what is being asserted.

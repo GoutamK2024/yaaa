@@ -1,0 +1,615 @@
+package sarvam
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"ai_agent/harness/llm"
+	toolspkg "ai_agent/harness/tools"
+)
+
+func TestClient_NextMessage_SendsCorrectMethod(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello! How can I help?"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Equal(t, "POST", r.Method)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, _ = client.NextMessage(context.Background(), userRequest("hello"))
+}
+
+func TestClient_NextMessage_SendsCorrectPath(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello! How can I help?"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Equal(t, "/v2/chat/completions", r.URL.Path)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, _ = client.NextMessage(context.Background(), userRequest("hello"))
+}
+
+func TestClient_NextMessage_SendsAPIKeyHeader(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello! How can I help?"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Equal(t, "test-key", r.Header.Get("api-subscription-key"))
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, _ = client.NextMessage(context.Background(), userRequest("hello"))
+}
+
+func TestClient_NextMessage_SendsContentTypeJSON(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello! How can I help?"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Equal(t, "application/json", r.Header.Get("Content-Type"))
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, _ = client.NextMessage(context.Background(), userRequest("hello"))
+}
+
+func TestClient_NextMessage_SendsCorrectModel(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello! How can I help?"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Equal(t, "sarvam-105b", req.Model)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, _ = client.NextMessage(context.Background(), userRequest("hello"))
+}
+
+func TestClient_NextMessage_SendsUserMessage(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello! How can I help?"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Len(t, req.Messages, 1)
+			require.Equal(t, "user", req.Messages[0].Role)
+			require.Equal(t, "hello", req.Messages[0].Content)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, _ = client.NextMessage(context.Background(), userRequest("hello"))
+}
+
+func TestClient_NextMessage_OmitsToolsWhenNone(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello! How can I help?"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Nil(t, req.Tools)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, _ = client.NextMessage(context.Background(), userRequest("hello"))
+}
+
+func TestClient_NextMessage_ReturnsPlainTextResponse(t *testing.T) {
+	expectedContent := "Hello! How can I help?"
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse(expectedContent),
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	resp, err := client.NextMessage(context.Background(), userRequest("hello"))
+
+	require.NoError(t, err)
+	assert.Equal(t, expectedContent, resp.Message)
+}
+
+func TestClient_NextMessage_ReturnsEmptyToolCallsForPlainText(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello! How can I help?"),
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	resp, err := client.NextMessage(context.Background(), userRequest("hello"))
+
+	require.NoError(t, err)
+	assert.Empty(t, resp.ToolCalls)
+}
+
+func TestClient_NextMessage_WithTools_SendsToolsArray(t *testing.T) {
+	tools := []toolspkg.Descriptor{
+		{Name: "get_weather", Description: "Get weather", InputSchema: json.RawMessage(`{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}`)},
+	}
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello! How can I help?"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.NotNil(t, req.Tools)
+			require.Len(t, req.Tools, 1)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, _ = client.NextMessage(context.Background(), userRequestWithTools("What's the weather?", tools))
+}
+
+func TestClient_NextMessage_WithTools_SendsCorrectToolName(t *testing.T) {
+	tools := []toolspkg.Descriptor{
+		{Name: "get_weather", Description: "Get weather", InputSchema: json.RawMessage(`{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}`)},
+	}
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello! How can I help?"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Equal(t, "get_weather", req.Tools[0].Function.Name)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, _ = client.NextMessage(context.Background(), userRequestWithTools("What's the weather?", tools))
+}
+
+func TestClient_NextMessage_WithTools_SetsToolChoiceAuto(t *testing.T) {
+	tools := []toolspkg.Descriptor{
+		{Name: "get_weather", Description: "Get weather", InputSchema: json.RawMessage(`{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}`)},
+	}
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello! How can I help?"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Equal(t, "auto", req.ToolChoice)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, _ = client.NextMessage(context.Background(), userRequestWithTools("What's the weather?", tools))
+}
+
+func TestClient_NextMessage_ToolCallResponse_ReturnsEmptyMessage(t *testing.T) {
+	const toolName = "get_weather"
+	const callID = "call-123"
+	const args = `{"city":"Mumbai"}`
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: toolCallResponse(toolName, callID, args),
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	resp, err := client.NextMessage(context.Background(), userRequestWithTools("What's the weather in Mumbai?", []toolspkg.Descriptor{
+		{Name: toolName, Description: "Get weather", InputSchema: json.RawMessage(`{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}`)},
+	}))
+
+	require.NoError(t, err)
+	assert.Empty(t, resp.Message)
+}
+
+func TestClient_NextMessage_ToolCallResponse_ReturnsOneToolCall(t *testing.T) {
+	const toolName = "get_weather"
+	const callID = "call-123"
+	const args = `{"city":"Mumbai"}`
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: toolCallResponse(toolName, callID, args),
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	resp, err := client.NextMessage(context.Background(), userRequestWithTools("What's the weather in Mumbai?", []toolspkg.Descriptor{
+		{Name: toolName, Description: "Get weather", InputSchema: json.RawMessage(`{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}`)},
+	}))
+
+	require.NoError(t, err)
+	require.Len(t, resp.ToolCalls, 1)
+}
+
+func TestClient_NextMessage_ToolCallResponse_ReturnsCorrectToolName(t *testing.T) {
+	const toolName = "get_weather"
+	const callID = "call-123"
+	const args = `{"city":"Mumbai"}`
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: toolCallResponse(toolName, callID, args),
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	resp, err := client.NextMessage(context.Background(), userRequestWithTools("What's the weather in Mumbai?", []toolspkg.Descriptor{
+		{Name: toolName, Description: "Get weather", InputSchema: json.RawMessage(`{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}`)},
+	}))
+
+	require.NoError(t, err)
+	assert.Equal(t, toolName, resp.ToolCalls[0].Name)
+}
+
+func TestClient_NextMessage_ToolCallResponse_ReturnsCorrectCallID(t *testing.T) {
+	const toolName = "get_weather"
+	const callID = "call-123"
+	const args = `{"city":"Mumbai"}`
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: toolCallResponse(toolName, callID, args),
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	resp, err := client.NextMessage(context.Background(), userRequestWithTools("What's the weather in Mumbai?", []toolspkg.Descriptor{
+		{Name: toolName, Description: "Get weather", InputSchema: json.RawMessage(`{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}`)},
+	}))
+
+	require.NoError(t, err)
+	assert.Equal(t, llm.CallID(callID), resp.ToolCalls[0].CallID)
+}
+
+func TestClient_NextMessage_ToolCallResponse_ReturnsCorrectArguments(t *testing.T) {
+	const toolName = "get_weather"
+	const callID = "call-123"
+	const args = `{"city":"Mumbai"}`
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: toolCallResponse(toolName, callID, args),
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	resp, err := client.NextMessage(context.Background(), userRequestWithTools("What's the weather in Mumbai?", []toolspkg.Descriptor{
+		{Name: toolName, Description: "Get weather", InputSchema: json.RawMessage(`{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}`)},
+	}))
+
+	require.NoError(t, err)
+	assert.JSONEq(t, args, string(resp.ToolCalls[0].Arguments))
+}
+
+func TestClient_NextMessage_History_SendsUserMessage(t *testing.T) {
+	userMsg := "Weather in Mumbai?"
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello! How can I help?"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Equal(t, "user", req.Messages[0].Role)
+			require.Equal(t, userMsg, req.Messages[0].Content)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, _ = client.NextMessage(context.Background(), historyRequest(userMsg))
+}
+
+func TestClient_NextMessage_History_SendsAssistantMessageWithToolCalls(t *testing.T) {
+	const toolName = "get_weather"
+	const callID = "call-1"
+	const args = `{"city":"Mumbai"}`
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello! How can I help?"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Equal(t, "assistant", req.Messages[1].Role)
+			require.Len(t, req.Messages[1].ToolCalls, 1)
+			require.Equal(t, callID, req.Messages[1].ToolCalls[0].ID)
+			require.Equal(t, "function", req.Messages[1].ToolCalls[0].Type)
+			require.Equal(t, toolName, req.Messages[1].ToolCalls[0].Function.Name)
+			require.Equal(t, args, req.Messages[1].ToolCalls[0].Function.Arguments)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, _ = client.NextMessage(context.Background(), historyRequestWithToolCall(toolName, callID, args))
+}
+
+func TestClient_NextMessage_History_SendsToolMessage(t *testing.T) {
+	const callID = "call-1"
+	const toolResult = `{"temp":30}`
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello! How can I help?"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Equal(t, "tool", req.Messages[2].Role)
+			require.Equal(t, callID, req.Messages[2].ToolCallID)
+			require.Equal(t, toolResult, req.Messages[2].Content)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, _ = client.NextMessage(context.Background(), historyRequestWithToolResult(callID, toolResult))
+}
+
+func TestClient_NextMessage_History_ReturnsFinalResponse(t *testing.T) {
+	expectedContent := "Hello! How can I help?"
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse(expectedContent),
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	resp, err := client.NextMessage(context.Background(), historyRequest("Weather in Mumbai?"))
+
+	require.NoError(t, err)
+	assert.Equal(t, expectedContent, resp.Message)
+}
+
+func TestClient_NextMessage_SystemMessage_SendsSystemRole(t *testing.T) {
+	systemMsg := "You are a helpful assistant"
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello! How can I help?"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Equal(t, "system", req.Messages[0].Role)
+			require.Equal(t, systemMsg, req.Messages[0].Content)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, _ = client.NextMessage(context.Background(), systemMessageRequest(systemMsg))
+}
+
+func TestClient_NextMessage_SystemMessage_SendsUserRoleAfterSystem(t *testing.T) {
+	userMsg := "hello"
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello! How can I help?"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Equal(t, "user", req.Messages[1].Role)
+			require.Equal(t, userMsg, req.Messages[1].Content)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, _ = client.NextMessage(context.Background(), systemMessageRequest("You are a helpful assistant", userMsg))
+}
+
+func TestClient_NextMessage_SystemMessage_ReturnsResponse(t *testing.T) {
+	expectedContent := "Hello! How can I help?"
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse(expectedContent),
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	resp, err := client.NextMessage(context.Background(), systemMessageRequest("You are a helpful assistant", "hello"))
+
+	require.NoError(t, err)
+	assert.Equal(t, expectedContent, resp.Message)
+}
+
+func TestClient_NextMessage_APIError_ReturnsError(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		statusCode: http.StatusUnauthorized,
+		response:   errorResponse("unauthorized", "Invalid API key"),
+	}))
+
+	client := New("bad-key", WithBaseURL(url))
+	_, err := client.NextMessage(context.Background(), userRequest("hello"))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unauthorized")
+}
+
+func TestClient_NextMessage_APIError_ReturnsErrorMessage(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		statusCode: http.StatusUnauthorized,
+		response:   errorResponse("unauthorized", "Invalid API key"),
+	}))
+
+	client := New("bad-key", WithBaseURL(url))
+	_, err := client.NextMessage(context.Background(), userRequest("hello"))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Invalid API key")
+}
+
+func TestClient_NextMessage_Non2xxPlainText_ReturnsErrorWithStatus(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		statusCode: http.StatusInternalServerError,
+		response:   chatResponse{},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, err := client.NextMessage(context.Background(), userRequest("hello"))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "500")
+}
+
+func TestClient_NextMessage_EmptyChoices_ReturnsError(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: emptyChoicesResponse(),
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, err := client.NextMessage(context.Background(), userRequest("hello"))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no choices")
+}
+
+func TestClient_NextMessage_Non2xxValidJSONNoErrorField_ReturnsError(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		statusCode: http.StatusBadRequest,
+		response:   chatResponse{},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, err := client.NextMessage(context.Background(), userRequest("hello"))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "400")
+}
+
+type unknownMessage struct{}
+
+func (unknownMessage) Content() string { return "" }
+
+func TestClient_NextMessage_UnknownMessageType_ReturnsError(t *testing.T) {
+	client := New("test-key")
+	_, err := client.NextMessage(context.Background(), llm.Request{
+		Messages: []llm.Message{unknownMessage{}},
+	})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unknown message type")
+}
+
+func TestClient_WithModel_SetsModel(t *testing.T) {
+	client := New("test-key", WithModel("sarvam-105b-conversations"))
+	assert.NotNil(t, client)
+}
+
+func TestClient_WithBaseURL_SetsBaseURL(t *testing.T) {
+	client := New("test-key", WithBaseURL("https://custom.api"))
+	assert.NotNil(t, client)
+}
+
+func TestClient_WithHTTPClient_SetsClient(t *testing.T) {
+	customClient := &http.Client{Timeout: 10 * 60 * 1e9}
+	client := New("test-key", WithHTTPClient(customClient))
+	assert.NotNil(t, client)
+}
+
+type testHandlerConfig struct {
+	response       chatResponse
+	statusCode     int
+	requestChecker func(*http.Request, *chatRequest)
+}
+
+func defaultHandler(t *testing.T, cfg testHandlerConfig) http.HandlerFunc {
+	statusCode := cfg.statusCode
+	if statusCode == 0 {
+		statusCode = http.StatusOK
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req chatRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+
+		if cfg.requestChecker != nil {
+			cfg.requestChecker(r, &req)
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(statusCode)
+		json.NewEncoder(w).Encode(cfg.response)
+	}
+}
+
+func testServer(t *testing.T, handler http.HandlerFunc) string {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func plainTextResponse(content string) chatResponse {
+	return chatResponse{
+		Choices: []chatChoice{
+			{
+				Index: 0,
+				Message: chatMessage{
+					Role:    "assistant",
+					Content: content,
+				},
+				FinishReason: "stop",
+			},
+		},
+	}
+}
+
+func toolCallResponse(toolName, callID, args string) chatResponse {
+	return chatResponse{
+		Choices: []chatChoice{
+			{
+				Index: 0,
+				Message: chatMessage{
+					Role:    "assistant",
+					Content: "",
+					ToolCalls: []chatToolCall{
+						{
+							ID:   callID,
+							Type: "function",
+							Function: chatFunctionCall{
+								Name:      toolName,
+								Arguments: args,
+							},
+						},
+					},
+				},
+				FinishReason: "tool_calls",
+			},
+		},
+	}
+}
+
+func errorResponse(code string, message string) chatResponse {
+	return chatResponse{
+		Error: &apiError{
+			Code:    code,
+			Message: message,
+		},
+	}
+}
+
+func emptyChoicesResponse() chatResponse {
+	return chatResponse{Choices: []chatChoice{}}
+}
+
+func userRequest(msg string) llm.Request {
+	return llm.Request{
+		Messages: []llm.Message{llm.NewUserMessage(msg)},
+		Tools:    nil,
+	}
+}
+
+func userRequestWithTools(msg string, tools []toolspkg.Descriptor) llm.Request {
+	return llm.Request{
+		Messages: []llm.Message{llm.NewUserMessage(msg)},
+		Tools:    tools,
+	}
+}
+
+func historyRequest(userMsg string) llm.Request {
+	return llm.Request{
+		Messages: []llm.Message{
+			llm.NewUserMessage(userMsg),
+			llm.NewAssistantMessage("I'll check", llm.ToolCall{
+				Name:      "get_weather",
+				CallID:    "call-1",
+				Arguments: json.RawMessage(`{"city":"Mumbai"}`),
+			}),
+			llm.NewToolMessage(`{"temp":30}`, "call-1"),
+		},
+		Tools: []toolspkg.Descriptor{
+			{Name: "get_weather", Description: "Get weather", InputSchema: json.RawMessage(`{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}`)},
+		},
+	}
+}
+
+func historyRequestWithToolCall(toolName, callID, args string) llm.Request {
+	return llm.Request{
+		Messages: []llm.Message{
+			llm.NewUserMessage("Weather in Mumbai?"),
+			llm.NewAssistantMessage("I'll check", llm.ToolCall{
+				Name:      toolName,
+				CallID:    llm.CallID(callID),
+				Arguments: json.RawMessage(args),
+			}),
+			llm.NewToolMessage(`{"temp":30}`, llm.CallID(callID)),
+		},
+		Tools: []toolspkg.Descriptor{
+			{Name: toolName, Description: "Get weather", InputSchema: json.RawMessage(`{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}`)},
+		},
+	}
+}
+
+func historyRequestWithToolResult(callID, toolResult string) llm.Request {
+	return llm.Request{
+		Messages: []llm.Message{
+			llm.NewUserMessage("Weather in Mumbai?"),
+			llm.NewAssistantMessage("I'll check", llm.ToolCall{
+				Name:      "get_weather",
+				CallID:    llm.CallID(callID),
+				Arguments: json.RawMessage(`{"city":"Mumbai"}`),
+			}),
+			llm.NewToolMessage(toolResult, llm.CallID(callID)),
+		},
+		Tools: []toolspkg.Descriptor{
+			{Name: "get_weather", Description: "Get weather", InputSchema: json.RawMessage(`{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}`)},
+		},
+	}
+}
+
+func systemMessageRequest(systemMsg string, userMsg ...string) llm.Request {
+	msgs := []llm.Message{llm.NewSystemMessage(systemMsg)}
+	if len(userMsg) > 0 {
+		msgs = append(msgs, llm.NewUserMessage(userMsg[0]))
+	}
+	return llm.Request{
+		Messages: msgs,
+	}
+}

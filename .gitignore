@@ -9,5 +9,6 @@ coverage.*
 
 # Editor / OS files
 .DS_Store
+.env
 .idea/
 .vscode/

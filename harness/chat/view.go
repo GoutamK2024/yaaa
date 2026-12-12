@@ -161,12 +161,12 @@ func (v *View) checkAtBottom() {
 func (v *View) updateViewport() {
 	var b strings.Builder
 	for _, msg := range v.chat.Messages() {
-		role := msg.Role
-		if role == "user" {
+		switch msg.Role {
+		case "user":
 			b.WriteString("You: ")
-		} else if role == "assistant" {
+		case "assistant":
 			b.WriteString("Assistant: ")
-		} else {
+		default:
 			b.WriteString("System: ")
 		}
 		b.WriteString(msg.Content)

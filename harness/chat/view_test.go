@@ -169,7 +169,7 @@ func TestView_Update_KeyEnter_Empty(t *testing.T) {
 func TestView_Update_KeyEnter_WithDataHandler(t *testing.T) {
 	c := newChat()
 	var called bool
-	c.RegisterData(func(ctx context.Context, msg string) error {
+	c.RegisterData(func(ctx context.Context, c *Chat, msg string) error {
 		called = true
 		require.Equal(t, "test", msg)
 		return nil
@@ -187,7 +187,7 @@ func TestView_Update_KeyEnter_WithDataHandler(t *testing.T) {
 
 func TestView_Update_KeyEnter_ShouldQuit(t *testing.T) {
 	c := newChat()
-	c.RegisterData(func(ctx context.Context, msg string) error { return nil })
+	c.RegisterData(func(ctx context.Context, c *Chat, msg string) error { return nil })
 	c.RegisterControl("/quit", func(ctx context.Context, chat *Chat, args string) (ControlResult, error) {
 		return ControlResult{ShouldQuit: true}, nil
 	})
@@ -204,7 +204,7 @@ func TestView_Update_KeyEnter_ShouldQuit(t *testing.T) {
 
 func TestView_Update_KeyEnter_Error(t *testing.T) {
 	c := newChat()
-	c.RegisterData(func(ctx context.Context, msg string) error { return errTest })
+	c.RegisterData(func(ctx context.Context, c *Chat, msg string) error { return errTest })
 	v := viewReady(t, c)
 	v.chat.SetInput("test")
 

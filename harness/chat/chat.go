@@ -24,7 +24,7 @@ type KeyCombo struct {
 }
 
 type ControlHandler func(ctx context.Context, chat *Chat, args string) (ControlResult, error)
-type DataHandler func(ctx context.Context, msg string) error
+type DataHandler func(ctx context.Context, chat *Chat, msg string) error
 
 type Chat struct {
 	messages    []Message
@@ -64,7 +64,7 @@ func (c *Chat) ProcessInput(ctx context.Context, text string) (ControlResult, er
 	}
 
 	if c.dataHandler != nil {
-		return ControlResult{}, c.dataHandler(ctx, text)
+		return ControlResult{}, c.dataHandler(ctx, c, text)
 	}
 	return ControlResult{}, nil
 }

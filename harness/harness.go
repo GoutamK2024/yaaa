@@ -37,7 +37,7 @@ func NewHarness(l llm.LLM, tools []toolspkg.Tool) *Harness {
 	return h
 }
 
-func (h *Harness) handleData(ctx context.Context, msg string) error {
+func (h *Harness) handleData(ctx context.Context, c *chat.Chat, msg string) error {
 	// Collect tool descriptors from registered tools
 	var toolDescriptors []toolspkg.Descriptor
 	for _, t := range h.tools {
@@ -54,7 +54,7 @@ func (h *Harness) handleData(ctx context.Context, msg string) error {
 	if err != nil {
 		return err
 	}
-	h.adapter.Chat().AddMessage("assistant", resp.Message)
+	c.AddMessage("assistant", resp.Message)
 	return nil
 }
 

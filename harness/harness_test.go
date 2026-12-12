@@ -113,7 +113,8 @@ func TestHarnessHandleData_NoError(t *testing.T) {
 	llmStub := &capturingLLM{}
 	h := newHarnessWithTools(llmStub, tools)
 
-	err := h.handleData(context.Background(), "test message")
+	c := chat.New()
+	err := h.handleData(context.Background(), c, "test message")
 
 	require.NoError(t, err)
 }
@@ -123,7 +124,8 @@ func TestHarnessHandleData_NextMessageCalled(t *testing.T) {
 	llmStub := &capturingLLM{}
 	h := newHarnessWithTools(llmStub, tools)
 
-	h.handleData(context.Background(), "test message")
+	c := chat.New()
+	h.handleData(context.Background(), c, "test message")
 
 	require.NotNil(t, llmStub.req)
 }
@@ -133,7 +135,8 @@ func TestHarnessHandleData_SingleMessage(t *testing.T) {
 	llmStub := &capturingLLM{}
 	h := newHarnessWithTools(llmStub, tools)
 
-	h.handleData(context.Background(), "test message")
+	c := chat.New()
+	h.handleData(context.Background(), c, "test message")
 
 	require.Len(t, llmStub.req.Messages, 1)
 }
@@ -143,7 +146,8 @@ func TestHarnessHandleData_MessageContent(t *testing.T) {
 	llmStub := &capturingLLM{}
 	h := newHarnessWithTools(llmStub, tools)
 
-	h.handleData(context.Background(), "test message")
+	c := chat.New()
+	h.handleData(context.Background(), c, "test message")
 
 	require.Equal(t, "test message", llmStub.req.Messages[0].Content())
 }
@@ -153,7 +157,8 @@ func TestHarnessHandleData_ToolDescriptorsCount(t *testing.T) {
 	llmStub := &capturingLLM{}
 	h := newHarnessWithTools(llmStub, tools)
 
-	h.handleData(context.Background(), "test message")
+	c := chat.New()
+	h.handleData(context.Background(), c, "test message")
 
 	require.Len(t, llmStub.req.Tools, len(tools))
 }
@@ -163,7 +168,8 @@ func TestHarnessHandleData_ToolDescriptorsMatch(t *testing.T) {
 	llmStub := &capturingLLM{}
 	h := newHarnessWithTools(llmStub, tools)
 
-	h.handleData(context.Background(), "test message")
+	c := chat.New()
+	h.handleData(context.Background(), c, "test message")
 
 	toolNames := make(map[string]bool)
 	for _, t := range tools {
@@ -179,9 +185,10 @@ func TestHarnessHandleData_AssistantMessageAdded(t *testing.T) {
 	llmStub := &capturingLLM{}
 	h := newHarnessWithTools(llmStub, tools)
 
-	h.handleData(context.Background(), "test message")
+	c := chat.New()
+	h.handleData(context.Background(), c, "test message")
 
-	msgs := h.adapter.Chat().Messages()
+	msgs := c.Messages()
 	require.Len(t, msgs, 1)
 }
 
@@ -190,9 +197,10 @@ func TestHarnessHandleData_AssistantMessageRole(t *testing.T) {
 	llmStub := &capturingLLM{}
 	h := newHarnessWithTools(llmStub, tools)
 
-	h.handleData(context.Background(), "test message")
+	c := chat.New()
+	h.handleData(context.Background(), c, "test message")
 
-	msgs := h.adapter.Chat().Messages()
+	msgs := c.Messages()
 	require.Equal(t, "assistant", msgs[0].Role)
 }
 
@@ -201,9 +209,10 @@ func TestHarnessHandleData_AssistantMessageContent(t *testing.T) {
 	llmStub := &capturingLLM{}
 	h := newHarnessWithTools(llmStub, tools)
 
-	h.handleData(context.Background(), "test message")
+	c := chat.New()
+	h.handleData(context.Background(), c, "test message")
 
-	msgs := h.adapter.Chat().Messages()
+	msgs := c.Messages()
 	require.Equal(t, "ok", msgs[0].Content)
 }
 
@@ -285,7 +294,8 @@ func TestHarnessStart_Error(t *testing.T) {
 func TestHarnessHandleData_Error(t *testing.T) {
 	h := newHarnessWithTools(&errorLLM{}, nil)
 
-	err := h.handleData(context.Background(), "test message")
+	c := chat.New()
+	err := h.handleData(context.Background(), c, "test message")
 
 	require.Equal(t, errTestLLM, err)
 }

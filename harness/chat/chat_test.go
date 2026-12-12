@@ -88,7 +88,7 @@ func TestProcessInput_PlainText(t *testing.T) {
 func TestProcessInput_WithDataHandler(t *testing.T) {
 	c := newChat()
 	var called bool
-	c.RegisterData(func(ctx context.Context, msg string) error {
+	c.RegisterData(func(ctx context.Context, c *Chat, msg string) error {
 		called = true
 		require.Equal(t, "test", msg)
 		return nil
@@ -102,7 +102,7 @@ func TestProcessInput_WithDataHandler(t *testing.T) {
 
 func TestProcessInput_DataHandlerError(t *testing.T) {
 	c := newChat()
-	c.RegisterData(func(ctx context.Context, msg string) error {
+	c.RegisterData(func(ctx context.Context, c *Chat, msg string) error {
 		return errTest
 	})
 
@@ -169,7 +169,7 @@ func TestHandleCommand_ShouldQuit(t *testing.T) {
 func TestRegisterData(t *testing.T) {
 	c := newChat()
 	var called bool
-	c.RegisterData(func(ctx context.Context, msg string) error {
+	c.RegisterData(func(ctx context.Context, c *Chat, msg string) error {
 		called = true
 		return nil
 	})

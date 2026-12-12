@@ -33,13 +33,15 @@ type Chat struct {
 	dataHandler DataHandler
 	controls    map[string]ControlHandler
 	keyCombos   map[KeyCombo]ControlHandler
+	viewFactory func(*Chat) *View
 }
 
 func New() *Chat {
 	return &Chat{
-		messages:  make([]Message, 0),
-		controls:  make(map[string]ControlHandler),
-		keyCombos: make(map[KeyCombo]ControlHandler),
+		messages:    make([]Message, 0),
+		controls:    make(map[string]ControlHandler),
+		keyCombos:   make(map[KeyCombo]ControlHandler),
+		viewFactory: NewView,
 	}
 }
 
@@ -135,6 +137,6 @@ func (c *Chat) ClearError() {
 	c.err = nil
 }
 
-func (c *Chat) NewView() *View {
-	return NewView(c)
+func (c *Chat) Run(ctx context.Context) error {
+	return c.viewFactory(c).Run(ctx)
 }

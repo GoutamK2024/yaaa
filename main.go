@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	"ai_agent/harness"
+	"ai_agent/harness/chat"
 	"ai_agent/harness/llm"
 	toolspkg "ai_agent/harness/tools"
 	"ai_agent/tool"
@@ -24,7 +25,9 @@ func main() {
 
 	llmClient := createLLM()
 
-	if err := harness.Start(ctx, llmClient, tools); err != nil {
+	c := chat.New()
+	harness.NewHarness(c, llmClient, tools)
+	if err := c.Run(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}

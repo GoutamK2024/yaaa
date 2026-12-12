@@ -8,23 +8,16 @@ import (
 	toolspkg "ai_agent/harness/tools"
 )
 
-type chatView interface {
-	Chat() *chat.Chat
-	Run(ctx context.Context) error
-}
-
 type Harness struct {
-	adapter chatView
-	llm     llm.LLM
-	tools   []toolspkg.Tool
+	llm   llm.LLM
+	tools []toolspkg.Tool
 }
 
-func NewHarness(l llm.LLM, tools []toolspkg.Tool) *Harness {
+func NewHarness(c *chat.Chat, l llm.LLM, tools []toolspkg.Tool) *Harness {
 	h := &Harness{
 		llm:   l,
 		tools: tools,
 	}
-	c := chat.New()
 
 	c.RegisterData(h.handleData)
 	c.RegisterControl("/exit", h.handleExit)
@@ -33,7 +26,6 @@ func NewHarness(l llm.LLM, tools []toolspkg.Tool) *Harness {
 	c.RegisterControl("/model", h.handleModel)
 	c.RegisterKeyCombo(chat.KeyCombo{Ctrl: true, Key: 'c'}, h.handleCtrlC)
 
-	h.adapter = c.NewView()
 	return h
 }
 
@@ -82,12 +74,4 @@ func (h *Harness) handleModel(ctx context.Context, c *chat.Chat, args string) (c
 
 func (h *Harness) handleCtrlC(ctx context.Context, c *chat.Chat, args string) (chat.ControlResult, error) {
 	return chat.ControlResult{ShouldQuit: true}, nil
-}
-
-func (h *Harness) Start(ctx context.Context) error {
-	return h.adapter.Run(ctx)
-}
-
-func Start(ctx context.Context, l llm.LLM, tools []toolspkg.Tool) error {
-	return NewHarness(l, tools).Start(ctx)
 }

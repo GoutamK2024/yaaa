@@ -42,19 +42,6 @@ func (c *capturingLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Re
 	return llm.Response{Message: "ok"}, nil
 }
 
-type fakeView struct {
-	chat   *chat.Chat
-	runErr error
-}
-
-func (f *fakeView) Chat() *chat.Chat {
-	return f.chat
-}
-
-func (f *fakeView) Run(ctx context.Context) error {
-	return f.runErr
-}
-
 type fakeTool struct {
 	name string
 }
@@ -81,7 +68,7 @@ func testTools() []toolspkg.Tool {
 }
 
 func newHarnessWithTools(llm llm.LLM, tools []toolspkg.Tool) *Harness {
-	return NewHarness(llm, tools)
+	return NewHarness(chat.New(), llm, tools)
 }
 
 func newHarnessWithStub(tools []toolspkg.Tool) *Harness {
@@ -91,11 +78,6 @@ func newHarnessWithStub(tools []toolspkg.Tool) *Harness {
 func TestNewHarness_NotNil(t *testing.T) {
 	h := newHarnessWithStub(testTools())
 	require.NotNil(t, h)
-}
-
-func TestNewHarness_AdapterNotNil(t *testing.T) {
-	h := newHarnessWithStub(testTools())
-	require.NotNil(t, h.adapter)
 }
 
 func TestNewHarness_LLMNotNil(t *testing.T) {
@@ -273,22 +255,14 @@ func TestHarnessHandleCtrlC_ShouldQuit(t *testing.T) {
 	require.True(t, result.ShouldQuit)
 }
 
-func TestHarnessStart_NoError(t *testing.T) {
-	h := newHarnessWithStub(nil)
-	h.adapter = &fakeView{chat: chat.New()}
+func TestNewHarness_HandlersRegistered(t *testing.T) {
+	c := chat.New()
+	NewHarness(c, &stubLLM{}, nil)
 
-	err := h.Start(context.Background())
+	result, err := c.ProcessInput(context.Background(), "/quit")
 
 	require.NoError(t, err)
-}
-
-func TestHarnessStart_Error(t *testing.T) {
-	h := newHarnessWithStub(nil)
-	h.adapter = &fakeView{chat: chat.New(), runErr: errTestLLM}
-
-	err := h.Start(context.Background())
-
-	require.Equal(t, errTestLLM, err)
+	require.True(t, result.ShouldQuit)
 }
 
 func TestHarnessHandleData_Error(t *testing.T) {

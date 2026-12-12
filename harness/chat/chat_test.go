@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 var errTest = &testError{}
@@ -276,10 +278,29 @@ func TestError_ClearError(t *testing.T) {
 	require.Nil(t, c.Error())
 }
 
-func TestNewView(t *testing.T) {
+func TestNew_ViewFactoryNotNil(t *testing.T) {
 	c := newChat()
-	v := c.NewView()
+	require.NotNil(t, c.viewFactory)
+}
 
-	require.NotNil(t, v)
-	require.Equal(t, c, v.Chat())
+func TestChat_Run_Success(t *testing.T) {
+	c := newChat()
+	c.viewFactory = func(chat *Chat) *View {
+		v := NewView(chat)
+		v.newProgram = func(tea.Model) (tea.Model, error) { return nil, nil }
+		return v
+	}
+
+	require.NoError(t, c.Run(context.Background()))
+}
+
+func TestChat_Run_Error(t *testing.T) {
+	c := newChat()
+	c.viewFactory = func(chat *Chat) *View {
+		v := NewView(chat)
+		v.newProgram = func(tea.Model) (tea.Model, error) { return nil, errTest }
+		return v
+	}
+
+	require.Equal(t, errTest, c.Run(context.Background()))
 }

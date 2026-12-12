@@ -9,15 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-type fakeProgramRunner struct {
-	model tea.Model
-	err   error
-}
-
-func (f *fakeProgramRunner) Run() (tea.Model, error) {
-	return f.model, f.err
-}
-
 func newView(c *Chat) *View {
 	return NewView(c)
 }
@@ -373,9 +364,7 @@ func TestView_View_Ready(t *testing.T) {
 func TestView_Run_Success(t *testing.T) {
 	c := newChat()
 	v := newView(c)
-	v.newProgram = func(m tea.Model) programRunner {
-		return &fakeProgramRunner{err: nil}
-	}
+	v.newProgram = func(tea.Model) (tea.Model, error) { return nil, nil }
 
 	err := v.Run(context.Background())
 
@@ -385,9 +374,7 @@ func TestView_Run_Success(t *testing.T) {
 func TestView_Run_Error(t *testing.T) {
 	c := newChat()
 	v := newView(c)
-	v.newProgram = func(m tea.Model) programRunner {
-		return &fakeProgramRunner{err: errTest}
-	}
+	v.newProgram = func(tea.Model) (tea.Model, error) { return nil, errTest }
 
 	err := v.Run(context.Background())
 

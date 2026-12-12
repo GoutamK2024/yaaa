@@ -121,7 +121,7 @@ func TestReadFile_Execute_ReadsContent(t *testing.T) {
 
 func TestWriteFile_Name(t *testing.T) {
 
-	w := newWriteFile()
+	w := newWriteFileTool()
 
 	name := w.Name()
 
@@ -130,7 +130,7 @@ func TestWriteFile_Name(t *testing.T) {
 
 func TestWriteFile_Description_Name(t *testing.T) {
 
-	w := newWriteFile()
+	w := newWriteFileTool()
 
 	desc := w.Description()
 
@@ -139,7 +139,7 @@ func TestWriteFile_Description_Name(t *testing.T) {
 
 func TestWriteFile_Description_Description(t *testing.T) {
 
-	w := newWriteFile()
+	w := newWriteFileTool()
 
 	desc := w.Description()
 
@@ -148,7 +148,7 @@ func TestWriteFile_Description_Description(t *testing.T) {
 
 func TestWriteFile_Description_InputSchemaNotNil(t *testing.T) {
 
-	w := newWriteFile()
+	w := newWriteFileTool()
 
 	desc := w.Description()
 
@@ -157,7 +157,7 @@ func TestWriteFile_Description_InputSchemaNotNil(t *testing.T) {
 
 func TestWriteFile_Description_InputSchemaValidJSON(t *testing.T) {
 
-	w := newWriteFile()
+	w := newWriteFileTool()
 
 	desc := w.Description()
 
@@ -167,7 +167,7 @@ func TestWriteFile_Description_InputSchemaValidJSON(t *testing.T) {
 
 func TestWriteFile_Description_InputSchemaHasRequiredPath(t *testing.T) {
 
-	w := newWriteFile()
+	w := newWriteFileTool()
 
 	desc := w.Description()
 
@@ -180,7 +180,7 @@ func TestWriteFile_Description_InputSchemaHasRequiredPath(t *testing.T) {
 
 func TestWriteFile_Description_InputSchemaHasRequiredContent(t *testing.T) {
 
-	w := newWriteFile()
+	w := newWriteFileTool()
 
 	desc := w.Description()
 
@@ -193,7 +193,7 @@ func TestWriteFile_Description_InputSchemaHasRequiredContent(t *testing.T) {
 
 func TestWriteFile_Execute_EmptyPathReturnsError(t *testing.T) {
 
-	w := newWriteFile()
+	w := newWriteFileTool()
 
 	res, err := w.Execute(json.RawMessage(`{"content": "test"}`))
 
@@ -203,7 +203,7 @@ func TestWriteFile_Execute_EmptyPathReturnsError(t *testing.T) {
 
 func TestWriteFile_Execute_InvalidJSONReturnsError(t *testing.T) {
 
-	w := newWriteFile()
+	w := newWriteFileTool()
 
 	_, err := w.Execute(json.RawMessage(`{invalid`))
 
@@ -216,7 +216,7 @@ func TestWriteFile_Execute_WritesContent(t *testing.T) {
 	filePath := filepath.Join(tmpDir, "output.txt")
 	writeContent := "written content"
 
-	w := newWriteFile()
+	w := newWriteFileTool()
 	cmd := json.RawMessage(`{"path": "` + filePath + `", "content": "` + writeContent + `"}`)
 
 	res, err := w.Execute(cmd)
@@ -239,7 +239,7 @@ func TestWriteFile_Execute_OverwritesExisting(t *testing.T) {
 	filePath := filepath.Join(tmpDir, "existing.txt")
 	require.NoError(t, os.WriteFile(filePath, []byte("old"), 0o644))
 
-	w := newWriteFile()
+	w := newWriteFileTool()
 	cmd := json.RawMessage(`{"path": "` + filePath + `", "content": "new"}`)
 
 	res, err := w.Execute(cmd)
@@ -254,7 +254,7 @@ func TestWriteFile_Execute_OverwritesExisting(t *testing.T) {
 
 func TestWriteFile_Execute_NonExistentDirReturnsError(t *testing.T) {
 
-	w := newWriteFile()
+	w := newWriteFileTool()
 	cmd := json.RawMessage(`{"path": "/nonexistent/dir/file.txt", "content": "test"}`)
 
 	res, err := w.Execute(cmd)
@@ -267,6 +267,6 @@ func newReadFile() ReadFile {
 	return NewReadFile()
 }
 
-func newWriteFile() WriteFile {
+func newWriteFileTool() WriteFile {
 	return NewWriteFile()
 }

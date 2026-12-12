@@ -7,10 +7,27 @@ import (
 	toolpkg "ai_agent/harness/tools"
 )
 
-type TestRunner struct{}
+type TestRunner struct {
+	newCommand func(name string, args ...string) testCommand
+}
+
+type testCommand interface {
+	CombinedOutput() ([]byte, error)
+}
+
+func defaultCommand(name string, args ...string) testCommand {
+	return exec.Command(name, args...)
+}
 
 func NewTestRunner() TestRunner {
-	return TestRunner{}
+	return TestRunner{newCommand: defaultCommand}
+}
+
+func (t TestRunner) command(name string, args ...string) testCommand {
+	if t.newCommand != nil {
+		return t.newCommand(name, args...)
+	}
+	return defaultCommand(name, args...)
 }
 
 func (t TestRunner) Name() string {
@@ -67,7 +84,7 @@ func (t TestRunner) Execute(cmd json.RawMessage) (toolpkg.ToolResult, error) {
 	}
 	testArgs = append(testArgs, pkg)
 
-	cmdExec := exec.Command("go", testArgs...)
+	cmdExec := t.command("go", testArgs...)
 	output, err := cmdExec.CombinedOutput()
 	outputStr := string(output)
 

@@ -219,3 +219,15 @@ func TestWriteFile_Execute_OverwritesExisting(t *testing.T) {
 		t.Fatal("res.Content empty")
 	}
 }
+
+func TestWriteFile_Execute_NonExistentDir(t *testing.T) {
+	w := NewWriteFile()
+	cmd := json.RawMessage(`{"path": "/nonexistent/dir/file.txt", "content": "test"}`)
+	res, err := w.Execute(cmd)
+	if err == nil {
+		t.Fatal("Execute(nonexistent dir) expected error, got nil")
+	}
+	if res.Content != "" {
+		t.Fatalf("res.Content = %q, want empty", res.Content)
+	}
+}

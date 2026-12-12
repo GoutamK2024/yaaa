@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"ai_agent/harness/chat"
 	"ai_agent/harness/llm"
 	"ai_agent/tool"
 )
@@ -16,14 +17,47 @@ func (stubLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response, 
 	}, nil
 }
 
+type errorLLM struct{}
+
+func (errorLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
+	return llm.Response{}, errTestLLM
+}
+
+var errTestLLM = &testLLMError{}
+
+type testLLMError struct{}
+
+func (e *testLLMError) Error() string {
+	return "test LLM error"
+}
+
+type capturingLLM struct {
+	req *llm.Request
+}
+
+func (c *capturingLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
+	c.req = &req
+	return llm.Response{Message: "ok"}, nil
+}
+
+type fakeView struct {
+	chat   *chat.Chat
+	runErr error
+}
+
+func (f *fakeView) Chat() *chat.Chat {
+	return f.chat
+}
+
+func (f *fakeView) Run(ctx context.Context) error {
+	return f.runErr
+}
+
 func TestNewHarness(t *testing.T) {
 	registry := tool.NewDefaultRegistry()
 	tools := registry.GetAll()
 
 	h := NewHarness(&stubLLM{}, tools)
-
-	// Debug: print immediately after creation
-	t.Logf("Immediately after NewHarness: h.llm type: %T, value: %v, ptr: %p", h.llm, h.llm, h.llm)
 
 	if h == nil {
 		t.Fatal("NewHarness returned nil")
@@ -40,11 +74,48 @@ func TestNewHarness(t *testing.T) {
 }
 
 func TestHarnessHandleData(t *testing.T) {
-	h := NewHarness(&stubLLM{}, nil)
+	registry := tool.NewDefaultRegistry()
+	tools := registry.GetAll()
+	llmStub := &capturingLLM{}
+
+	h := NewHarness(llmStub, tools)
 
 	err := h.handleData(context.Background(), "test message")
 	if err != nil {
-		t.Errorf("handleData returned error: %v", err)
+		t.Fatalf("handleData returned error: %v", err)
+	}
+
+	if llmStub.req == nil {
+		t.Fatal("NextMessage not called")
+	}
+	if len(llmStub.req.Messages) != 1 {
+		t.Fatalf("expected 1 message, got %d", len(llmStub.req.Messages))
+	}
+	if llmStub.req.Messages[0].Content() != "test message" {
+		t.Fatalf("message content = %q, want %q", llmStub.req.Messages[0].Content(), "test message")
+	}
+	if len(llmStub.req.Tools) != len(tools) {
+		t.Fatalf("expected %d tool descriptors, got %d", len(tools), len(llmStub.req.Tools))
+	}
+	toolNames := make(map[string]bool)
+	for _, t := range tools {
+		toolNames[t.Name()] = true
+	}
+	for _, desc := range llmStub.req.Tools {
+		if !toolNames[desc.Name] {
+			t.Fatalf("unexpected tool descriptor: %s", desc.Name)
+		}
+	}
+
+	msgs := h.adapter.Chat().Messages()
+	if len(msgs) != 1 {
+		t.Fatalf("expected 1 assistant message, got %d", len(msgs))
+	}
+	if msgs[0].Role != "assistant" {
+		t.Fatalf("message role = %q, want %q", msgs[0].Role, "assistant")
+	}
+	if msgs[0].Content != "ok" {
+		t.Fatalf("message content = %q, want %q", msgs[0].Content, "ok")
 	}
 }
 
@@ -87,7 +158,6 @@ func TestHarnessHandleHelp(t *testing.T) {
 func TestHarnessHandleModel(t *testing.T) {
 	h := NewHarness(&stubLLM{}, nil)
 
-	// Test with empty args
 	result, err := h.handleModel(context.Background(), nil, "")
 	if err != nil {
 		t.Errorf("handleModel returned error: %v", err)
@@ -96,7 +166,6 @@ func TestHarnessHandleModel(t *testing.T) {
 		t.Error("handleModel should not return ShouldQuit=true")
 	}
 
-	// Test with args
 	result, err = h.handleModel(context.Background(), nil, "gpt-4")
 	if err != nil {
 		t.Errorf("handleModel returned error: %v", err)
@@ -120,18 +189,29 @@ func TestHarnessHandleCtrlC(t *testing.T) {
 
 func TestHarnessStart(t *testing.T) {
 	h := NewHarness(&stubLLM{}, nil)
-	// Skip Run test in CI environment without TTY
-	t.Skip("Skipping Run test in CI environment")
+	h.adapter = &fakeView{chat: chat.New()}
+
 	err := h.Start(context.Background())
 	if err != nil {
 		t.Errorf("Start() returned error: %v", err)
 	}
 }
 
-func TestStart(t *testing.T) {
-	t.Skip("Skipping Start test in CI environment")
-	err := Start(context.Background(), &stubLLM{}, nil)
-	if err != nil {
-		t.Errorf("Start() returned error: %v", err)
+func TestHarnessStart_Error(t *testing.T) {
+	h := NewHarness(&stubLLM{}, nil)
+	h.adapter = &fakeView{chat: chat.New(), runErr: errTestLLM}
+
+	err := h.Start(context.Background())
+	if err != errTestLLM {
+		t.Fatalf("Start() expected errTestLLM, got %v", err)
+	}
+}
+
+func TestHarnessHandleData_Error(t *testing.T) {
+	h := NewHarness(&errorLLM{}, nil)
+
+	err := h.handleData(context.Background(), "test message")
+	if err != errTestLLM {
+		t.Fatalf("handleData expected errTestLLM, got %v", err)
 	}
 }

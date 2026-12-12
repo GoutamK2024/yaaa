@@ -12,6 +12,10 @@ import (
 
 const toastDuration = 2 * time.Second
 
+type programRunner interface {
+	Run() (tea.Model, error)
+}
+
 type View struct {
 	chat       *Chat
 	viewport   viewport.Model
@@ -20,6 +24,7 @@ type View struct {
 	ready      bool
 	atBottom   bool
 	ctx        context.Context
+	newProgram func(tea.Model) programRunner
 }
 
 func NewView(chat *Chat) *View {
@@ -31,6 +36,9 @@ func NewView(chat *Chat) *View {
 			BorderForeground(lipgloss.Color("8")).
 			Padding(0, 1),
 		atBottom: true,
+		newProgram: func(m tea.Model) programRunner {
+			return tea.NewProgram(m)
+		},
 	}
 }
 
@@ -202,7 +210,11 @@ func (v *View) View() tea.View {
 
 func (v *View) Run(ctx context.Context) error {
 	v.ctx = ctx
-	p := tea.NewProgram(v)
+	fn := v.newProgram
+	if fn == nil {
+		fn = func(m tea.Model) programRunner { return tea.NewProgram(m) }
+	}
+	p := fn(v)
 	_, err := p.Run()
 	return err
 }

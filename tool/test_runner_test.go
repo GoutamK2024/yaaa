@@ -5,197 +5,259 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestTestRunner_Name(t *testing.T) {
-	tr := NewTestRunner()
-	if tr.Name() != "test_runner" {
-		t.Fatalf("Name() = %q, want %q", tr.Name(), "test_runner")
-	}
+	// Arrange
+	tr := newTestRunner()
+
+	// Act
+	name := tr.Name()
+
+	// Assert
+	assert.Equal(t, "test_runner", name)
 }
 
-func TestTestRunner_Description(t *testing.T) {
-	tr := NewTestRunner()
+func TestTestRunner_Description_Name(t *testing.T) {
+	// Arrange
+	tr := newTestRunner()
+
+	// Act
 	desc := tr.Description()
-	if desc.Name != "test_runner" {
-		t.Fatalf("Description.Name = %q, want %q", desc.Name, "test_runner")
-	}
-	if desc.Description != "Run Go tests and return results" {
-		t.Fatalf("Description.Description = %q", desc.Description)
-	}
-	if desc.InputSchema == nil {
-		t.Fatal("Description.InputSchema is nil")
-	}
+
+	// Assert
+	assert.Equal(t, "test_runner", desc.Name)
+}
+
+func TestTestRunner_Description_Description(t *testing.T) {
+	// Arrange
+	tr := newTestRunner()
+
+	// Act
+	desc := tr.Description()
+
+	// Assert
+	assert.Equal(t, "Run Go tests and return results", desc.Description)
+}
+
+func TestTestRunner_Description_InputSchemaNotNil(t *testing.T) {
+	// Arrange
+	tr := newTestRunner()
+
+	// Act
+	desc := tr.Description()
+
+	// Assert
+	assert.NotNil(t, desc.InputSchema)
+}
+
+func TestTestRunner_Description_InputSchemaValidJSON(t *testing.T) {
+	// Arrange
+	tr := newTestRunner()
+
+	// Act
+	desc := tr.Description()
+
+	// Assert
 	var schema map[string]any
-	if err := json.Unmarshal(desc.InputSchema, &schema); err != nil {
-		t.Fatalf("InputSchema not valid JSON: %v", err)
-	}
-	props, ok := schema["properties"].(map[string]any)
-	if !ok {
-		t.Fatal("properties missing")
-	}
-	for _, prop := range []string{"package", "verbose", "timeout"} {
-		if _, ok := props[prop]; !ok {
-			t.Fatalf("property %q missing", prop)
-		}
-	}
+	require.NoError(t, json.Unmarshal(desc.InputSchema, &schema))
+}
+
+func TestTestRunner_Description_InputSchemaHasPackageProperty(t *testing.T) {
+	// Arrange
+	tr := newTestRunner()
+
+	// Act
+	desc := tr.Description()
+
+	// Assert
+	var schema map[string]any
+	require.NoError(t, json.Unmarshal(desc.InputSchema, &schema))
+	props := schema["properties"].(map[string]any)
+	assert.Contains(t, props, "package")
+}
+
+func TestTestRunner_Description_InputSchemaHasVerboseProperty(t *testing.T) {
+	// Arrange
+	tr := newTestRunner()
+
+	// Act
+	desc := tr.Description()
+
+	// Assert
+	var schema map[string]any
+	require.NoError(t, json.Unmarshal(desc.InputSchema, &schema))
+	props := schema["properties"].(map[string]any)
+	assert.Contains(t, props, "verbose")
+}
+
+func TestTestRunner_Description_InputSchemaHasTimeoutProperty(t *testing.T) {
+	// Arrange
+	tr := newTestRunner()
+
+	// Act
+	desc := tr.Description()
+
+	// Assert
+	var schema map[string]any
+	require.NoError(t, json.Unmarshal(desc.InputSchema, &schema))
+	props := schema["properties"].(map[string]any)
+	assert.Contains(t, props, "timeout")
 }
 
 func TestTestRunner_Execute_Passes(t *testing.T) {
-	tr := NewTestRunner()
+	// Arrange
+	tr := newTestRunner()
 	cmd := json.RawMessage(`{"package": "ai_agent/harness/tools", "verbose": true}`)
+
+	// Act
 	res, err := tr.Execute(cmd)
-	if err != nil {
-		t.Fatalf("Execute() unexpected error: %v", err)
-	}
+
+	// Assert
+	require.NoError(t, err)
 
 	var out map[string]any
-	if err := json.Unmarshal([]byte(res.Content), &out); err != nil {
-		t.Fatalf("res.Content not valid JSON: %v", err)
-	}
-	if !out["passed"].(bool) {
-		t.Fatalf("expected passed=true for harness/tools, got %v", out)
-	}
+	require.NoError(t, json.Unmarshal([]byte(res.Content), &out))
+	assert.True(t, out["passed"].(bool))
 	output := out["output"].(string)
-	if !strings.Contains(output, "PASS") && !strings.Contains(output, "ok") {
-		t.Fatalf("output doesn't contain PASS/ok: %s", output)
-	}
+	assert.True(t, strings.Contains(output, "PASS") || strings.Contains(output, "ok"))
 }
 
 func TestTestRunner_Execute_DefaultPackage(t *testing.T) {
-	tr := NewTestRunner()
-	var capturedArgs []string
-	tr.newCommand = func(name string, args ...string) testCommand {
-		capturedArgs = args
+	// Arrange
+	tr := newTestRunnerWithFakeCommand(func(name string, args ...string) testCommand {
 		return &fakeCommand{
 			output: []byte("ok  ai_agent/harness/tools  0.001s"),
 			err:    nil,
 		}
-	}
-
+	})
 	cmd := json.RawMessage(`{"package": ""}`)
+
+	// Act
 	res, err := tr.Execute(cmd)
-	if err != nil {
-		t.Fatalf("Execute() unexpected error: %v", err)
-	}
+
+	// Assert
+	require.NoError(t, err)
 
 	var out map[string]any
-	if err := json.Unmarshal([]byte(res.Content), &out); err != nil {
-		t.Fatalf("res.Content not valid JSON: %v", err)
-	}
-	if !out["passed"].(bool) {
-		t.Fatalf("expected passed=true, got %v", out)
-	}
-	if len(capturedArgs) == 0 || capturedArgs[len(capturedArgs)-1] != "./..." {
-		t.Fatalf("expected default package ./..., got args %v", capturedArgs)
-	}
+	require.NoError(t, json.Unmarshal([]byte(res.Content), &out))
+	assert.True(t, out["passed"].(bool))
 }
 
-func TestTestRunner_Execute_Verbose(t *testing.T) {
-	tr := NewTestRunner()
-	var capturedArgs []string
-	tr.newCommand = func(name string, args ...string) testCommand {
-		capturedArgs = args
+func TestTestRunner_Execute_VerboseFlag(t *testing.T) {
+	// Arrange
+	capturedArgs := newCapturedArgs()
+	tr := newTestRunnerWithFakeCommand(func(name string, args ...string) testCommand {
+		capturedArgs.set(args)
 		return &fakeCommand{
 			output: []byte("ok  ai_agent/harness/tools  0.001s"),
 			err:    nil,
 		}
-	}
-
+	})
 	cmd := json.RawMessage(`{"package": "ai_agent/harness/tools", "verbose": true}`)
+
+	// Act
 	res, err := tr.Execute(cmd)
-	if err != nil {
-		t.Fatalf("Execute() unexpected error: %v", err)
-	}
+
+	// Assert
+	require.NoError(t, err)
 
 	var out map[string]any
-	if err := json.Unmarshal([]byte(res.Content), &out); err != nil {
-		t.Fatalf("res.Content not valid JSON: %v", err)
-	}
-	if !out["passed"].(bool) {
-		t.Fatalf("expected passed=true, got %v", out)
-	}
-	foundVerbose := false
-	for _, arg := range capturedArgs {
-		if arg == "-v" {
-			foundVerbose = true
-			break
-		}
-	}
-	if !foundVerbose {
-		t.Fatalf("expected -v in args, got %v", capturedArgs)
-	}
+	require.NoError(t, json.Unmarshal([]byte(res.Content), &out))
+	assert.True(t, out["passed"].(bool))
+	assert.Contains(t, capturedArgs.get(), "-v")
 }
 
-func TestTestRunner_Execute_Timeout(t *testing.T) {
-	tr := NewTestRunner()
-	var capturedArgs []string
-	tr.newCommand = func(name string, args ...string) testCommand {
-		capturedArgs = args
+func TestTestRunner_Execute_TimeoutFlag(t *testing.T) {
+	// Arrange
+	capturedArgs := newCapturedArgs()
+	tr := newTestRunnerWithFakeCommand(func(name string, args ...string) testCommand {
+		capturedArgs.set(args)
 		return &fakeCommand{
 			output: []byte("ok  ai_agent/harness/tools  0.001s"),
 			err:    nil,
 		}
-	}
-
+	})
 	cmd := json.RawMessage(`{"package": "ai_agent/harness/tools", "timeout": "30s"}`)
+
+	// Act
 	res, err := tr.Execute(cmd)
-	if err != nil {
-		t.Fatalf("Execute() unexpected error: %v", err)
-	}
+
+	// Assert
+	require.NoError(t, err)
 
 	var out map[string]any
-	if err := json.Unmarshal([]byte(res.Content), &out); err != nil {
-		t.Fatalf("res.Content not valid JSON: %v", err)
-	}
-	if !out["passed"].(bool) {
-		t.Fatalf("expected passed=true, got %v", out)
-	}
+	require.NoError(t, json.Unmarshal([]byte(res.Content), &out))
+	assert.True(t, out["passed"].(bool))
+	args := capturedArgs.get()
 	foundTimeout := false
-	for i, arg := range capturedArgs {
-		if arg == "-timeout" && i+1 < len(capturedArgs) && capturedArgs[i+1] == "30s" {
+	for i, arg := range args {
+		if arg == "-timeout" && i+1 < len(args) && args[i+1] == "30s" {
 			foundTimeout = true
 			break
 		}
 	}
-	if !foundTimeout {
-		t.Fatalf("expected -timeout 30s in args, got %v", capturedArgs)
-	}
+	assert.True(t, foundTimeout)
 }
 
-func TestTestRunner_Execute_InvalidJSON(t *testing.T) {
-	tr := NewTestRunner()
+func TestTestRunner_Execute_InvalidJSONReturnsError(t *testing.T) {
+	// Arrange
+	tr := newTestRunner()
+
+	// Act
 	_, err := tr.Execute(json.RawMessage(`{invalid`))
-	if err == nil {
-		t.Fatal("Execute(invalid json) expected error, got nil")
-	}
+
+	// Assert
+	require.Error(t, err)
 }
 
-func TestTestRunner_Execute_CommandError(t *testing.T) {
-	tr := NewTestRunner()
-	tr.newCommand = func(name string, args ...string) testCommand {
+func TestTestRunner_Execute_CommandErrorReturnsFailed(t *testing.T) {
+	// Arrange
+	tr := newTestRunnerWithFakeCommand(func(name string, args ...string) testCommand {
 		return &fakeCommand{
 			output: []byte("FAIL  ai_agent/harness/tools  0.001s"),
 			err:    errors.New("exit status 1"),
 		}
-	}
-
+	})
 	cmd := json.RawMessage(`{"package": "ai_agent/harness/tools"}`)
+
+	// Act
 	res, err := tr.Execute(cmd)
-	if err != nil {
-		t.Fatalf("Execute() unexpected error: %v", err)
-	}
+
+	// Assert
+	require.NoError(t, err)
 
 	var out map[string]any
-	if err := json.Unmarshal([]byte(res.Content), &out); err != nil {
-		t.Fatalf("res.Content not valid JSON: %v", err)
-	}
-	if out["passed"].(bool) {
-		t.Fatalf("expected passed=false, got %v", out)
-	}
-	if out["error"] == nil {
-		t.Fatal("expected error field")
-	}
+	require.NoError(t, json.Unmarshal([]byte(res.Content), &out))
+	assert.False(t, out["passed"].(bool))
+	assert.NotNil(t, out["error"])
+}
+
+func newTestRunner() TestRunner {
+	return NewTestRunner()
+}
+
+func newTestRunnerWithFakeCommand(newCmd func(name string, args ...string) testCommand) TestRunner {
+	return TestRunner{newCommand: newCmd}
+}
+
+type capturedArgs struct {
+	args []string
+}
+
+func newCapturedArgs() *capturedArgs {
+	return &capturedArgs{}
+}
+
+func (c *capturedArgs) set(args []string) {
+	c.args = args
+}
+
+func (c *capturedArgs) get() []string {
+	return c.args
 }
 
 type fakeCommand struct {

@@ -5,229 +5,312 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestReadFile_Name(t *testing.T) {
-	r := NewReadFile()
-	if r.Name() != "read_file" {
-		t.Fatalf("Name() = %q, want %q", r.Name(), "read_file")
-	}
+	// Arrange
+	r := newReadFile()
+
+	// Act
+	name := r.Name()
+
+	// Assert
+	assert.Equal(t, "read_file", name)
 }
 
-func TestReadFile_Description(t *testing.T) {
-	r := NewReadFile()
+func TestReadFile_Description_Name(t *testing.T) {
+	// Arrange
+	r := newReadFile()
+
+	// Act
 	desc := r.Description()
-	if desc.Name != "read_file" {
-		t.Fatalf("Description.Name = %q, want %q", desc.Name, "read_file")
-	}
-	if desc.Description != "Read contents of a file" {
-		t.Fatalf("Description.Description = %q", desc.Description)
-	}
-	if desc.InputSchema == nil {
-		t.Fatal("Description.InputSchema is nil")
-	}
+
+	// Assert
+	assert.Equal(t, "read_file", desc.Name)
+}
+
+func TestReadFile_Description_Description(t *testing.T) {
+	// Arrange
+	r := newReadFile()
+
+	// Act
+	desc := r.Description()
+
+	// Assert
+	assert.Equal(t, "Read contents of a file", desc.Description)
+}
+
+func TestReadFile_Description_InputSchemaNotNil(t *testing.T) {
+	// Arrange
+	r := newReadFile()
+
+	// Act
+	desc := r.Description()
+
+	// Assert
+	assert.NotNil(t, desc.InputSchema)
+}
+
+func TestReadFile_Description_InputSchemaValidJSON(t *testing.T) {
+	// Arrange
+	r := newReadFile()
+
+	// Act
+	desc := r.Description()
+
+	// Assert
 	var schema map[string]any
-	if err := json.Unmarshal(desc.InputSchema, &schema); err != nil {
-		t.Fatalf("InputSchema not valid JSON: %v", err)
-	}
-	props, ok := schema["properties"].(map[string]any)
-	if !ok {
-		t.Fatal("properties missing")
-	}
-	pathProp, ok := props["path"].(map[string]any)
-	if !ok {
-		t.Fatal("path property missing")
-	}
-	if pathProp["type"] != "string" {
-		t.Fatalf("path.type = %v, want string", pathProp["type"])
-	}
+	require.NoError(t, json.Unmarshal(desc.InputSchema, &schema))
 }
 
-func TestReadFile_Execute_EmptyPath(t *testing.T) {
-	r := NewReadFile()
+func TestReadFile_Description_InputSchemaHasRequiredPath(t *testing.T) {
+	// Arrange
+	r := newReadFile()
+
+	// Act
+	desc := r.Description()
+
+	// Assert
+	var schema map[string]any
+	require.NoError(t, json.Unmarshal(desc.InputSchema, &schema))
+	props := schema["properties"].(map[string]any)
+	pathProp := props["path"].(map[string]any)
+	assert.Equal(t, "string", pathProp["type"])
+}
+
+func TestReadFile_Execute_EmptyPathReturnsError(t *testing.T) {
+	// Arrange
+	r := newReadFile()
+
+	// Act
 	res, err := r.Execute(json.RawMessage(`{}`))
-	if err == nil {
-		t.Fatal("Execute({}) expected error, got nil")
-	}
-	if res.Content != "" {
-		t.Fatalf("res.Content = %q, want empty", res.Content)
-	}
+
+	// Assert
+	require.Error(t, err)
+	assert.Empty(t, res.Content)
 }
 
-func TestReadFile_Execute_InvalidJSON(t *testing.T) {
-	r := NewReadFile()
+func TestReadFile_Execute_InvalidJSONReturnsError(t *testing.T) {
+	// Arrange
+	r := newReadFile()
+
+	// Act
 	_, err := r.Execute(json.RawMessage(`{invalid`))
-	if err == nil {
-		t.Fatal("Execute(invalid json) expected error, got nil")
-	}
+
+	// Assert
+	require.Error(t, err)
 }
 
-func TestReadFile_Execute_NonExistent(t *testing.T) {
-	r := NewReadFile()
+func TestReadFile_Execute_NonExistentPathReturnsError(t *testing.T) {
+	// Arrange
+	r := newReadFile()
 	cmd := json.RawMessage(`{"path": "/nonexistent/file.txt"}`)
+
+	// Act
 	res, err := r.Execute(cmd)
-	if err == nil {
-		t.Fatal("Execute(nonexistent) expected error, got nil")
-	}
-	if res.Content != "" {
-		t.Fatalf("res.Content = %q, want empty", res.Content)
-	}
+
+	// Assert
+	require.Error(t, err)
+	assert.Empty(t, res.Content)
 }
 
 func TestReadFile_Execute_ReadsContent(t *testing.T) {
+	// Arrange
 	tmpDir := t.TempDir()
 	filePath := filepath.Join(tmpDir, "test.txt")
 	expectedContent := "hello world\nline 2"
-	os.WriteFile(filePath, []byte(expectedContent), 0o644)
+	require.NoError(t, os.WriteFile(filePath, []byte(expectedContent), 0o644))
 
-	r := NewReadFile()
+	r := newReadFile()
 	cmd := json.RawMessage(`{"path": "` + filePath + `"}`)
+
+	// Act
 	res, err := r.Execute(cmd)
-	if err != nil {
-		t.Fatalf("Execute() unexpected error: %v", err)
-	}
+
+	// Assert
+	require.NoError(t, err)
 
 	var out map[string]any
-	if err := json.Unmarshal([]byte(res.Content), &out); err != nil {
-		t.Fatalf("res.Content not valid JSON: %v", err)
-	}
-	content, ok := out["content"].(string)
-	if !ok {
-		t.Fatal("content missing or not string")
-	}
-	if content != expectedContent {
-		t.Fatalf("content = %q, want %q", content, expectedContent)
-	}
+	require.NoError(t, json.Unmarshal([]byte(res.Content), &out))
+	content := out["content"].(string)
+	assert.Equal(t, expectedContent, content)
 }
 
 func TestWriteFile_Name(t *testing.T) {
-	w := NewWriteFile()
-	if w.Name() != "write_file" {
-		t.Fatalf("Name() = %q, want %q", w.Name(), "write_file")
-	}
+	// Arrange
+	w := newWriteFile()
+
+	// Act
+	name := w.Name()
+
+	// Assert
+	assert.Equal(t, "write_file", name)
 }
 
-func TestWriteFile_Description(t *testing.T) {
-	w := NewWriteFile()
+func TestWriteFile_Description_Name(t *testing.T) {
+	// Arrange
+	w := newWriteFile()
+
+	// Act
 	desc := w.Description()
-	if desc.Name != "write_file" {
-		t.Fatalf("Description.Name = %q, want %q", desc.Name, "write_file")
-	}
-	if desc.Description != "Write content to a file" {
-		t.Fatalf("Description.Description = %q", desc.Description)
-	}
-	if desc.InputSchema == nil {
-		t.Fatal("Description.InputSchema is nil")
-	}
+
+	// Assert
+	assert.Equal(t, "write_file", desc.Name)
+}
+
+func TestWriteFile_Description_Description(t *testing.T) {
+	// Arrange
+	w := newWriteFile()
+
+	// Act
+	desc := w.Description()
+
+	// Assert
+	assert.Equal(t, "Write content to a file", desc.Description)
+}
+
+func TestWriteFile_Description_InputSchemaNotNil(t *testing.T) {
+	// Arrange
+	w := newWriteFile()
+
+	// Act
+	desc := w.Description()
+
+	// Assert
+	assert.NotNil(t, desc.InputSchema)
+}
+
+func TestWriteFile_Description_InputSchemaValidJSON(t *testing.T) {
+	// Arrange
+	w := newWriteFile()
+
+	// Act
+	desc := w.Description()
+
+	// Assert
 	var schema map[string]any
-	if err := json.Unmarshal(desc.InputSchema, &schema); err != nil {
-		t.Fatalf("InputSchema not valid JSON: %v", err)
-	}
-	props, ok := schema["properties"].(map[string]any)
-	if !ok {
-		t.Fatal("properties missing")
-	}
-	pathProp, ok := props["path"].(map[string]any)
-	if !ok {
-		t.Fatal("path property missing")
-	}
-	if pathProp["type"] != "string" {
-		t.Fatalf("path.type = %v, want string", pathProp["type"])
-	}
-	contentProp, ok := props["content"].(map[string]any)
-	if !ok {
-		t.Fatal("content property missing")
-	}
-	if contentProp["type"] != "string" {
-		t.Fatalf("content.type = %v, want string", contentProp["type"])
-	}
+	require.NoError(t, json.Unmarshal(desc.InputSchema, &schema))
 }
 
-func TestWriteFile_Execute_EmptyPath(t *testing.T) {
-	w := NewWriteFile()
+func TestWriteFile_Description_InputSchemaHasRequiredPath(t *testing.T) {
+	// Arrange
+	w := newWriteFile()
+
+	// Act
+	desc := w.Description()
+
+	// Assert
+	var schema map[string]any
+	require.NoError(t, json.Unmarshal(desc.InputSchema, &schema))
+	props := schema["properties"].(map[string]any)
+	pathProp := props["path"].(map[string]any)
+	assert.Equal(t, "string", pathProp["type"])
+}
+
+func TestWriteFile_Description_InputSchemaHasRequiredContent(t *testing.T) {
+	// Arrange
+	w := newWriteFile()
+
+	// Act
+	desc := w.Description()
+
+	// Assert
+	var schema map[string]any
+	require.NoError(t, json.Unmarshal(desc.InputSchema, &schema))
+	props := schema["properties"].(map[string]any)
+	contentProp := props["content"].(map[string]any)
+	assert.Equal(t, "string", contentProp["type"])
+}
+
+func TestWriteFile_Execute_EmptyPathReturnsError(t *testing.T) {
+	// Arrange
+	w := newWriteFile()
+
+	// Act
 	res, err := w.Execute(json.RawMessage(`{"content": "test"}`))
-	if err == nil {
-		t.Fatal("Execute(empty path) expected error, got nil")
-	}
-	if res.Content != "" {
-		t.Fatalf("res.Content = %q, want empty", res.Content)
-	}
+
+	// Assert
+	require.Error(t, err)
+	assert.Empty(t, res.Content)
 }
 
-func TestWriteFile_Execute_InvalidJSON(t *testing.T) {
-	w := NewWriteFile()
+func TestWriteFile_Execute_InvalidJSONReturnsError(t *testing.T) {
+	// Arrange
+	w := newWriteFile()
+
+	// Act
 	_, err := w.Execute(json.RawMessage(`{invalid`))
-	if err == nil {
-		t.Fatal("Execute(invalid json) expected error, got nil")
-	}
+
+	// Assert
+	require.Error(t, err)
 }
 
 func TestWriteFile_Execute_WritesContent(t *testing.T) {
+	// Arrange
 	tmpDir := t.TempDir()
 	filePath := filepath.Join(tmpDir, "output.txt")
 	writeContent := "written content"
 
-	w := NewWriteFile()
+	w := newWriteFile()
 	cmd := json.RawMessage(`{"path": "` + filePath + `", "content": "` + writeContent + `"}`)
+
+	// Act
 	res, err := w.Execute(cmd)
-	if err != nil {
-		t.Fatalf("Execute() unexpected error: %v", err)
-	}
+
+	// Assert
+	require.NoError(t, err)
 
 	var out map[string]any
-	if err := json.Unmarshal([]byte(res.Content), &out); err != nil {
-		t.Fatalf("res.Content not valid JSON: %v", err)
-	}
-	success, ok := out["success"].(bool)
-	if !ok || !success {
-		t.Fatal("success not true")
-	}
-	outPath, ok := out["path"].(string)
-	if !ok || outPath != filePath {
-		t.Fatalf("path = %q, want %q", outPath, filePath)
-	}
+	require.NoError(t, json.Unmarshal([]byte(res.Content), &out))
+	assert.True(t, out["success"].(bool))
+	assert.Equal(t, filePath, out["path"].(string))
 
 	readContent, err := os.ReadFile(filePath)
-	if err != nil {
-		t.Fatalf("reading back file: %v", err)
-	}
-	if string(readContent) != writeContent {
-		t.Fatalf("file content = %q, want %q", string(readContent), writeContent)
-	}
+	require.NoError(t, err)
+	assert.Equal(t, writeContent, string(readContent))
 }
 
 func TestWriteFile_Execute_OverwritesExisting(t *testing.T) {
+	// Arrange
 	tmpDir := t.TempDir()
 	filePath := filepath.Join(tmpDir, "existing.txt")
-	os.WriteFile(filePath, []byte("old"), 0o644)
+	require.NoError(t, os.WriteFile(filePath, []byte("old"), 0o644))
 
-	w := NewWriteFile()
+	w := newWriteFile()
 	cmd := json.RawMessage(`{"path": "` + filePath + `", "content": "new"}`)
+
+	// Act
 	res, err := w.Execute(cmd)
-	if err != nil {
-		t.Fatalf("Execute() unexpected error: %v", err)
-	}
+
+	// Assert
+	require.NoError(t, err)
 
 	readContent, err := os.ReadFile(filePath)
-	if err != nil {
-		t.Fatalf("reading back file: %v", err)
-	}
-	if string(readContent) != "new" {
-		t.Fatalf("file not overwritten: %q", string(readContent))
-	}
-	if res.Content == "" {
-		t.Fatal("res.Content empty")
-	}
+	require.NoError(t, err)
+	assert.Equal(t, "new", string(readContent))
+	assert.NotEmpty(t, res.Content)
 }
 
-func TestWriteFile_Execute_NonExistentDir(t *testing.T) {
-	w := NewWriteFile()
+func TestWriteFile_Execute_NonExistentDirReturnsError(t *testing.T) {
+	// Arrange
+	w := newWriteFile()
 	cmd := json.RawMessage(`{"path": "/nonexistent/dir/file.txt", "content": "test"}`)
+
+	// Act
 	res, err := w.Execute(cmd)
-	if err == nil {
-		t.Fatal("Execute(nonexistent dir) expected error, got nil")
-	}
-	if res.Content != "" {
-		t.Fatalf("res.Content = %q, want empty", res.Content)
-	}
+
+	// Assert
+	require.Error(t, err)
+	assert.Empty(t, res.Content)
+}
+
+func newReadFile() ReadFile {
+	return NewReadFile()
+}
+
+func newWriteFile() WriteFile {
+	return NewWriteFile()
 }

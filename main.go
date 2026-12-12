@@ -9,6 +9,7 @@ import (
 
 	"ai_agent/harness"
 	"ai_agent/harness/llm"
+	"ai_agent/tool"
 )
 
 type stubLLM struct{}
@@ -31,9 +32,13 @@ func main() {
 		cancel()
 	}()
 
+	// Get all registered tools
+	registry := tool.NewDefaultRegistry()
+	tools := registry.GetAll()
+
 	l := stubLLM{}
 
-	if err := harness.Start(ctx, l); err != nil {
+	if err := harness.Start(ctx, l, tools); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}

@@ -9,14 +9,16 @@ import (
 )
 
 type Harness struct {
-	llm   llm.LLM
-	tools []toolspkg.Tool
+	llm    llm.LLM
+	tools  []toolspkg.Tool
+	memory *Memory
 }
 
 func NewHarness(c *chat.Chat, l llm.LLM, tools []toolspkg.Tool) *Harness {
 	h := &Harness{
-		llm:   l,
-		tools: tools,
+		llm:    l,
+		tools:  tools,
+		memory: &Memory{},
 	}
 
 	c.RegisterData(h.handleData)
@@ -30,21 +32,24 @@ func NewHarness(c *chat.Chat, l llm.LLM, tools []toolspkg.Tool) *Harness {
 }
 
 func (h *Harness) handleData(ctx context.Context, c *chat.Chat, msg string) error {
-	toolDescriptors := make([]toolspkg.Descriptor, len(h.tools))
-	for i, t := range h.tools {
-		toolDescriptors[i] = t.Description()
+	var toolDescriptors []toolspkg.Descriptor
+	for _, t := range h.tools {
+		toolDescriptors = append(toolDescriptors, t.Description())
 	}
 
+	h.memory.AppendUserMessage(msg)
+
 	req := llm.Request{
-		Messages: []llm.Message{
-			llm.NewUserMessage(msg),
-		},
-		Tools: toolDescriptors,
+		Messages: h.memory.AllMessages(),
+		Tools:    toolDescriptors,
 	}
 	resp, err := h.llm.NextMessage(ctx, req)
 	if err != nil {
+		h.memory.Pop()
 		return err
 	}
+
+	h.memory.AppendAssistantMessage(resp.Message, resp.ToolCalls...)
 	c.AddMessage("assistant", resp.Message)
 	return nil
 }

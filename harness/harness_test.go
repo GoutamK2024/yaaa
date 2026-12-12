@@ -34,11 +34,13 @@ func (e *testLLMError) Error() string {
 }
 
 type capturingLLM struct {
-	req *llm.Request
+	req      *llm.Request
+	requests []llm.Request
 }
 
 func (c *capturingLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
 	c.req = &req
+	c.requests = append(c.requests, req)
 	return llm.Response{Message: "ok"}, nil
 }
 
@@ -274,4 +276,64 @@ func TestHarnessHandleData_Error(t *testing.T) {
 	err := h.handleData(context.Background(), c, "test message")
 
 	require.Equal(t, errTestLLM, err)
+}
+
+func TestHarnessHandleData_MultiTurnHistory(t *testing.T) {
+	tools := testTools()
+	llmStub := &capturingLLM{}
+	h := newHarnessWithTools(llmStub, tools)
+
+	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+
+	h.handleData(context.Background(), c, "first")
+	h.handleData(context.Background(), c, "second")
+
+	require.Len(t, llmStub.requests, 2)
+
+	firstReq := llmStub.requests[0]
+	require.Len(t, firstReq.Messages, 1)
+	require.Equal(t, "first", firstReq.Messages[0].Content())
+
+	secondReq := llmStub.requests[1]
+	require.Len(t, secondReq.Messages, 3)
+	require.Equal(t, "first", secondReq.Messages[0].Content())
+	require.Equal(t, "ok", secondReq.Messages[1].Content())
+	require.Equal(t, "second", secondReq.Messages[2].Content())
+}
+
+func TestHarnessHandleData_HistoryNotUpdatedOnError(t *testing.T) {
+	tools := testTools()
+	llmStub := &errorOnSecondLLM{}
+	h := newHarnessWithTools(llmStub, tools)
+
+	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+
+	h.handleData(context.Background(), c, "first")
+	_ = h.handleData(context.Background(), c, "fail")
+
+	require.Len(t, llmStub.requests, 2)
+	firstReq := llmStub.requests[0]
+	require.Len(t, firstReq.Messages, 1)
+
+	secondReq := llmStub.requests[1]
+	require.Len(t, secondReq.Messages, 3)
+	require.Equal(t, "first", secondReq.Messages[0].Content())
+	require.Equal(t, "ok", secondReq.Messages[1].Content())
+	require.Equal(t, "fail", secondReq.Messages[2].Content())
+
+	require.Len(t, h.memory.AllMessages(), 2)
+}
+
+type errorOnSecondLLM struct {
+	callCount int
+	requests  []llm.Request
+}
+
+func (e *errorOnSecondLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
+	e.callCount++
+	e.requests = append(e.requests, req)
+	if e.callCount == 2 {
+		return llm.Response{}, errTestLLM
+	}
+	return llm.Response{Message: "ok"}, nil
 }

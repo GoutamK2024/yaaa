@@ -29,3 +29,11 @@ func (r *Registry) Get(name string) (tool Tool, ok bool) {
 
 	return tool, ok
 }
+
+func (r *Registry) GetAll() []Tool {
+	result := make([]Tool, 0, len(r.tools))
+	for _, t := range r.tools {
+		result = append(result, t)
+	}
+	return result
+}

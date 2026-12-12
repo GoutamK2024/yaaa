@@ -11,8 +11,8 @@ func TestNewRegistry(t *testing.T) {
 	if r == nil {
 		t.Fatal("NewRegistry returned nil")
 	}
-	if len(r.tools) != 0 {
-		t.Fatalf("expected empty registry, got %d tools", len(r.tools))
+	if len(r.GetAll()) != 0 {
+		t.Fatalf("expected empty registry, got %d tools", len(r.GetAll()))
 	}
 }
 

@@ -461,8 +461,21 @@ func TestHarnessHandleData_MultipleToolCallRounds(t *testing.T) {
 	require.Equal(t, llm.CallID(rounds[1].callID), thirdReq.Messages[4].(*llm.ToolMessage).CallID())
 
 	msgs := c.Messages()
-	require.Len(t, msgs, 1)
-	require.Equal(t, "All done", msgs[0].Content)
+	require.Len(t, msgs, 7)
+	require.Equal(t, "assistant", msgs[0].Role)
+	require.Equal(t, "First tool call", msgs[0].Content)
+	require.Equal(t, "tool-call", msgs[1].Role)
+	require.Contains(t, msgs[1].Content, "tool1")
+	require.Equal(t, "tool-result", msgs[2].Role)
+	require.Contains(t, msgs[2].Content, "tool1:")
+	require.Equal(t, "assistant", msgs[3].Role)
+	require.Equal(t, "Second tool call", msgs[3].Content)
+	require.Equal(t, "tool-call", msgs[4].Role)
+	require.Contains(t, msgs[4].Content, "tool2")
+	require.Equal(t, "tool-result", msgs[5].Role)
+	require.Contains(t, msgs[5].Content, "tool2:")
+	require.Equal(t, "assistant", msgs[6].Role)
+	require.Equal(t, "All done", msgs[6].Content)
 }
 
 func TestHarnessHandleData_ToolCallExecuted(t *testing.T) {
@@ -492,8 +505,15 @@ func TestHarnessHandleData_ToolCallExecuted(t *testing.T) {
 	require.Equal(t, llm.CallID(callID), secondReq.Messages[2].(*llm.ToolMessage).CallID())
 
 	msgs := c.Messages()
-	require.Len(t, msgs, 1)
-	require.Equal(t, toolResultMsg, msgs[0].Content)
+	require.Len(t, msgs, 4)
+	require.Equal(t, "assistant", msgs[0].Role)
+	require.Equal(t, assistantMsg, msgs[0].Content)
+	require.Equal(t, "tool-call", msgs[1].Role)
+	require.Contains(t, msgs[1].Content, toolName)
+	require.Equal(t, "tool-result", msgs[2].Role)
+	require.Contains(t, msgs[2].Content, toolName+":")
+	require.Equal(t, "assistant", msgs[3].Role)
+	require.Equal(t, toolResultMsg, msgs[3].Content)
 }
 
 func TestHarnessHandleData_UnknownToolReturnsError(t *testing.T) {

@@ -47,14 +47,6 @@ func (v *View) Init() tea.Cmd {
 }
 
 func (v *View) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	var cmds []tea.Cmd
-
-	if _, ok := msg.(tea.MouseMsg); ok {
-		var cmd tea.Cmd
-		v.viewport, cmd = v.viewport.Update(msg)
-		cmds = append(cmds, cmd)
-	}
-
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		if !v.ready {
@@ -142,20 +134,13 @@ func (v *View) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return v, nil
 
 	case tea.MouseMsg:
-		m := msg.Mouse()
-		switch m.Button {
-		case tea.MouseWheelUp:
-			v.viewport.ScrollUp(3)
-			v.checkAtBottom()
-			return v, nil
-		case tea.MouseWheelDown:
-			v.viewport.ScrollDown(3)
-			v.checkAtBottom()
-			return v, nil
-		}
+		var cmd tea.Cmd
+		v.viewport, cmd = v.viewport.Update(msg)
+		v.checkAtBottom()
+		return v, cmd
 	}
 
-	return v, tea.Batch(cmds...)
+	return v, nil
 }
 
 func (v *View) checkAtBottom() {
@@ -170,6 +155,10 @@ func (v *View) updateViewport() {
 			b.WriteString("You: ")
 		case "assistant":
 			b.WriteString("Assistant: ")
+		case "tool-call":
+			b.WriteString("Tool call: ")
+		case "tool-result":
+			b.WriteString("Tool result: ")
 		default:
 			b.WriteString("System: ")
 		}
@@ -201,7 +190,9 @@ func (v *View) View() tea.View {
 	inputContent := "> " + v.chat.Input()
 	b.WriteString(inputStyle.Render(inputContent))
 
-	return tea.NewView(b.String())
+	view := tea.NewView(b.String())
+	view.MouseMode = tea.MouseModeCellMotion
+	return view
 }
 
 func (v *View) Run(ctx context.Context) error {

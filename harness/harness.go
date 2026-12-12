@@ -8,6 +8,8 @@ import (
 	toolspkg "ai_agent/harness/tools"
 )
 
+const maxToolResultDisplay = 2000
+
 type Harness struct {
 	llm      llm.LLM
 	registry *toolspkg.Registry
@@ -56,18 +58,29 @@ func (h *Harness) handleData(ctx context.Context, c *chat.Chat, msg string) erro
 
 		h.memory.AppendAssistantMessage(resp.Message, resp.ToolCalls...)
 
+		if resp.Message != "" {
+			c.AddMessage("assistant", resp.Message)
+		}
+
 		for _, tc := range resp.ToolCalls {
+			c.AddMessage("tool-call", tc.Name+" "+string(tc.Arguments))
+
 			tool, ok := h.registry.Get(tc.Name)
 			if !ok {
-				h.memory.AppendToolMessage("tool not found: "+tc.Name, tc.CallID)
+				errMsg := "tool not found: " + tc.Name
+				h.memory.AppendToolMessage(errMsg, tc.CallID)
+				c.AddMessage("tool-result", tc.Name+": "+errMsg)
 				continue
 			}
 			result, err := tool.Execute(tc.Arguments)
 			if err != nil {
-				h.memory.AppendToolMessage("tool execution error: "+err.Error(), tc.CallID)
+				errMsg := "tool execution error: " + err.Error()
+				h.memory.AppendToolMessage(errMsg, tc.CallID)
+				c.AddMessage("tool-result", tc.Name+": "+errMsg)
 				continue
 			}
 			h.memory.AppendToolMessage(result.Content, tc.CallID)
+			c.AddMessage("tool-result", tc.Name+": "+truncateForDisplay(result.Content))
 		}
 
 		req = llm.Request{
@@ -75,6 +88,13 @@ func (h *Harness) handleData(ctx context.Context, c *chat.Chat, msg string) erro
 			Tools:    toolDescriptors,
 		}
 	}
+}
+
+func truncateForDisplay(s string) string {
+	if len(s) <= maxToolResultDisplay {
+		return s
+	}
+	return s[:maxToolResultDisplay] + "... (truncated)"
 }
 
 func (h *Harness) handleExit(ctx context.Context, c *chat.Chat, args string) (chat.ControlResult, error) {

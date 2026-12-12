@@ -2,11 +2,12 @@ package harness
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"ai_agent/harness/chat"
 	"ai_agent/harness/llm"
-	"ai_agent/tool"
+	toolspkg "ai_agent/harness/tools"
 )
 
 type stubLLM struct{}
@@ -53,9 +54,33 @@ func (f *fakeView) Run(ctx context.Context) error {
 	return f.runErr
 }
 
+type fakeTool struct {
+	name string
+}
+
+func (f fakeTool) Name() string {
+	return f.name
+}
+
+func (f fakeTool) Description() toolspkg.Descriptor {
+	return toolspkg.Descriptor{Name: f.name}
+}
+
+func (f fakeTool) Execute(json.RawMessage) (toolspkg.ToolResult, error) {
+	return toolspkg.ToolResult{}, nil
+}
+
+func testTools() []toolspkg.Tool {
+	return []toolspkg.Tool{
+		fakeTool{name: "tool1"},
+		fakeTool{name: "tool2"},
+		fakeTool{name: "tool3"},
+		fakeTool{name: "tool4"},
+	}
+}
+
 func TestNewHarness(t *testing.T) {
-	registry := tool.NewDefaultRegistry()
-	tools := registry.GetAll()
+	tools := testTools()
 
 	h := NewHarness(&stubLLM{}, tools)
 
@@ -74,8 +99,7 @@ func TestNewHarness(t *testing.T) {
 }
 
 func TestHarnessHandleData(t *testing.T) {
-	registry := tool.NewDefaultRegistry()
-	tools := registry.GetAll()
+	tools := testTools()
 	llmStub := &capturingLLM{}
 
 	h := NewHarness(llmStub, tools)

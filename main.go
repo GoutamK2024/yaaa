@@ -10,7 +10,7 @@ import (
 	"ai_agent/harness"
 	"ai_agent/harness/llm"
 	toolspkg "ai_agent/harness/tools"
-	toolpkg "ai_agent/tool"
+	"ai_agent/tool"
 )
 
 func main() {
@@ -42,7 +42,11 @@ func (stubLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response, 
 }
 
 func getTools() []toolspkg.Tool {
-	registry := toolpkg.NewDefaultRegistry()
+	registry := toolspkg.NewRegistry()
+	registry.Register(tool.NewList())
+	registry.Register(tool.NewReadFile())
+	registry.Register(tool.NewWriteFile())
+	registry.Register(tool.NewTestRunner())
 	return registry.GetAll()
 }
 

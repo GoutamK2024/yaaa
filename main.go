@@ -19,7 +19,8 @@ func main() {
 
 	setupSignalHandler(cancel)
 
-	tools := getTools()
+	registry := createRegistry()
+	tools := registry.GetAll()
 
 	llmClient := createLLM()
 
@@ -41,13 +42,13 @@ func (stubLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response, 
 	}, nil
 }
 
-func getTools() []toolspkg.Tool {
+func createRegistry() *toolspkg.Registry {
 	registry := toolspkg.NewRegistry()
 	registry.Register(tool.NewList())
 	registry.Register(tool.NewReadFile())
 	registry.Register(tool.NewWriteFile())
 	registry.Register(tool.NewTestRunner())
-	return registry.GetAll()
+	return registry
 }
 
 func setupSignalHandler(cancel context.CancelFunc) {

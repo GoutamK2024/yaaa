@@ -227,8 +227,9 @@ func TestHarnessHandleQuit_ShouldQuit(t *testing.T) {
 
 func TestHarnessHandleHelp_NoQuit(t *testing.T) {
 	h := newHarnessWithStub(nil)
+	c := chat.New()
 
-	result, err := h.handleHelp(context.Background(), nil, "")
+	result, err := h.handleHelp(context.Background(), c, "")
 
 	require.NoError(t, err)
 	require.False(t, result.ShouldQuit)
@@ -236,8 +237,9 @@ func TestHarnessHandleHelp_NoQuit(t *testing.T) {
 
 func TestHarnessHandleModel_NoQuit(t *testing.T) {
 	h := newHarnessWithStub(nil)
+	c := chat.New()
 
-	result, err := h.handleModel(context.Background(), nil, "")
+	result, err := h.handleModel(context.Background(), c, "")
 
 	require.NoError(t, err)
 	require.False(t, result.ShouldQuit)
@@ -245,8 +247,9 @@ func TestHarnessHandleModel_NoQuit(t *testing.T) {
 
 func TestHarnessHandleModel_WithModel_NoQuit(t *testing.T) {
 	h := newHarnessWithStub(nil)
+	c := chat.New()
 
-	result, err := h.handleModel(context.Background(), nil, "gpt-4")
+	result, err := h.handleModel(context.Background(), c, "gpt-4")
 
 	require.NoError(t, err)
 	require.False(t, result.ShouldQuit)

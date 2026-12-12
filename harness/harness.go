@@ -67,15 +67,15 @@ func (h *Harness) handleQuit(ctx context.Context, c *chat.Chat, args string) (ch
 }
 
 func (h *Harness) handleHelp(ctx context.Context, c *chat.Chat, args string) (chat.ControlResult, error) {
-	h.adapter.Chat().AddMessage("system", "Commands: /exit, /quit, /help, /model [name]")
+	c.AddMessage("system", "Commands: /exit, /quit, /help, /model [name]")
 	return chat.ControlResult{}, nil
 }
 
 func (h *Harness) handleModel(ctx context.Context, c *chat.Chat, args string) (chat.ControlResult, error) {
 	if args == "" {
-		h.adapter.Chat().AddMessage("system", "Usage: /model <name>")
+		c.AddMessage("system", "Usage: /model <name>")
 	} else {
-		h.adapter.Chat().AddMessage("system", "Model changed to: "+args)
+		c.AddMessage("system", "Model changed to: "+args)
 	}
 	return chat.ControlResult{}, nil
 }

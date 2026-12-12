@@ -2,11 +2,22 @@ package tool
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 
 	toolpkg "ai_agent/harness/tools"
 )
+
+const readFileSchema = `{
+	"type": "object",
+	"properties": {
+		"path": {
+			"type": "string",
+			"description": "File path to read"
+		}
+	},
+	"required": ["path"],
+	"additionalProperties": false
+}`
 
 type ReadFile struct{}
 
@@ -19,32 +30,23 @@ func (r ReadFile) Name() string {
 }
 
 func (r ReadFile) Description() toolpkg.Descriptor {
-	schema, _ := json.Marshal(map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"path": map[string]any{
-				"type":        "string",
-				"description": "File path to read",
-			},
-		},
-		"required": []string{"path"},
-	})
 	return toolpkg.Descriptor{
 		Name:        r.Name(),
 		Description: "Read contents of a file",
-		InputSchema: json.RawMessage(schema),
+		InputSchema: json.RawMessage(readFileSchema),
 	}
 }
 
 func (r ReadFile) Execute(cmd json.RawMessage) (toolpkg.ToolResult, error) {
+	if err := validateArgs(json.RawMessage(readFileSchema), cmd); err != nil {
+		return toolpkg.ToolResult{}, err
+	}
+
 	var args struct {
 		Path string `json:"path"`
 	}
 	if err := json.Unmarshal(cmd, &args); err != nil {
 		return toolpkg.ToolResult{}, err
-	}
-	if args.Path == "" {
-		return toolpkg.ToolResult{}, errors.New("path is required")
 	}
 
 	content, err := os.ReadFile(args.Path)

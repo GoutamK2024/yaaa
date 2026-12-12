@@ -188,6 +188,38 @@ func TestTestRunner_Execute_InvalidJSONReturnsError(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestTestRunner_Execute_WrongTypeForVerboseReturnsError(t *testing.T) {
+
+	tr := newTestRunnerTool()
+
+	_, err := tr.Execute(json.RawMessage(`{"verbose": "true"}`))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "verbose")
+	assert.Contains(t, err.Error(), "boolean")
+}
+
+func TestTestRunner_Execute_WrongTypeForTimeoutReturnsError(t *testing.T) {
+
+	tr := newTestRunnerTool()
+
+	_, err := tr.Execute(json.RawMessage(`{"timeout": 30}`))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "timeout")
+	assert.Contains(t, err.Error(), "string")
+}
+
+func TestTestRunner_Execute_UnknownFieldReturnsError(t *testing.T) {
+
+	tr := newTestRunnerTool()
+
+	_, err := tr.Execute(json.RawMessage(`{"unknown": true}`))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unknown")
+}
+
 func TestTestRunner_Execute_CommandErrorReturnsFailed(t *testing.T) {
 
 	tr := newTestRunnerWithFakeCommand(func(name string, args ...string) testCommand {

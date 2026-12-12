@@ -7,6 +7,26 @@ import (
 	toolpkg "ai_agent/harness/tools"
 )
 
+const testRunnerSchema = `{
+	"type": "object",
+	"properties": {
+		"package": {
+			"type": "string",
+			"description": "Go package to test (e.g., ./tool/..., ./...), empty for all"
+		},
+		"verbose": {
+			"type": "boolean",
+			"description": "Run tests in verbose mode"
+		},
+		"timeout": {
+			"type": "string",
+			"description": "Test timeout (e.g., 30s, 1m)"
+		}
+	},
+	"required": [],
+	"additionalProperties": false
+}`
+
 type TestRunner struct {
 	newCommand func(name string, args ...string) testCommand
 }
@@ -35,32 +55,18 @@ func (t TestRunner) Name() string {
 }
 
 func (t TestRunner) Description() toolpkg.Descriptor {
-	schema, _ := json.Marshal(map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"package": map[string]any{
-				"type":        "string",
-				"description": "Go package to test (e.g., ./tool/..., ./...), empty for all",
-			},
-			"verbose": map[string]any{
-				"type":        "boolean",
-				"description": "Run tests in verbose mode",
-			},
-			"timeout": map[string]any{
-				"type":        "string",
-				"description": "Test timeout (e.g., 30s, 1m)",
-			},
-		},
-		"required": []string{},
-	})
 	return toolpkg.Descriptor{
 		Name:        t.Name(),
 		Description: "Run Go tests and return results",
-		InputSchema: json.RawMessage(schema),
+		InputSchema: json.RawMessage(testRunnerSchema),
 	}
 }
 
 func (t TestRunner) Execute(cmd json.RawMessage) (toolpkg.ToolResult, error) {
+	if err := validateArgs(json.RawMessage(testRunnerSchema), cmd); err != nil {
+		return toolpkg.ToolResult{}, err
+	}
+
 	var args struct {
 		Package string `json:"package"`
 		Verbose bool   `json:"verbose"`

@@ -88,6 +88,27 @@ func TestReadFile_Execute_InvalidJSONReturnsError(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestReadFile_Execute_WrongTypeForPathReturnsError(t *testing.T) {
+
+	r := newReadFileTool()
+
+	_, err := r.Execute(json.RawMessage(`{"path": 123}`))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "path")
+	assert.Contains(t, err.Error(), "string")
+}
+
+func TestReadFile_Execute_UnknownFieldReturnsError(t *testing.T) {
+
+	r := newReadFileTool()
+
+	_, err := r.Execute(json.RawMessage(`{"path": "test.txt", "unknown": true}`))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unknown")
+}
+
 func TestReadFile_Execute_NonExistentPathReturnsError(t *testing.T) {
 
 	r := newReadFileTool()
@@ -208,6 +229,48 @@ func TestWriteFile_Execute_InvalidJSONReturnsError(t *testing.T) {
 	_, err := w.Execute(json.RawMessage(`{invalid`))
 
 	require.Error(t, err)
+}
+
+func TestWriteFile_Execute_MissingContentReturnsError(t *testing.T) {
+
+	w := newWriteFileTool()
+
+	_, err := w.Execute(json.RawMessage(`{"path": "test.txt"}`))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "content")
+}
+
+func TestWriteFile_Execute_WrongTypeForPathReturnsError(t *testing.T) {
+
+	w := newWriteFileTool()
+
+	_, err := w.Execute(json.RawMessage(`{"path": 123, "content": "test"}`))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "path")
+	assert.Contains(t, err.Error(), "string")
+}
+
+func TestWriteFile_Execute_WrongTypeForContentReturnsError(t *testing.T) {
+
+	w := newWriteFileTool()
+
+	_, err := w.Execute(json.RawMessage(`{"path": "test.txt", "content": 123}`))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "content")
+	assert.Contains(t, err.Error(), "string")
+}
+
+func TestWriteFile_Execute_UnknownFieldReturnsError(t *testing.T) {
+
+	w := newWriteFileTool()
+
+	_, err := w.Execute(json.RawMessage(`{"path": "test.txt", "content": "test", "unknown": true}`))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unknown")
 }
 
 func TestWriteFile_Execute_WritesContent(t *testing.T) {

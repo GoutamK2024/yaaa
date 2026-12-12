@@ -8,6 +8,18 @@ import (
 	toolpkg "ai_agent/harness/tools"
 )
 
+const listFilesSchema = `{
+	"type": "object",
+	"properties": {
+		"path": {
+			"type": "string",
+			"description": "Directory path to list"
+		}
+	},
+	"required": ["path"],
+	"additionalProperties": false
+}`
+
 type FileList struct{}
 
 func NewList() FileList {
@@ -19,20 +31,10 @@ func (l FileList) Name() string {
 }
 
 func (l FileList) Description() toolpkg.Descriptor {
-	schema, _ := json.Marshal(map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"path": map[string]any{
-				"type":        "string",
-				"description": "Directory path to list",
-			},
-		},
-		"required": []string{"path"},
-	})
 	return toolpkg.Descriptor{
 		Name:        l.Name(),
 		Description: "List files in a directory",
-		InputSchema: json.RawMessage(schema),
+		InputSchema: json.RawMessage(listFilesSchema),
 	}
 }
 
@@ -42,6 +44,10 @@ type fileQuery struct {
 }
 
 func (l FileList) Execute(cmd json.RawMessage) (toolpkg.ToolResult, error) {
+	if err := validateArgs(json.RawMessage(listFilesSchema), cmd); err != nil {
+		return toolpkg.ToolResult{}, err
+	}
+
 	var args struct {
 		Path string `json:"path"`
 	}

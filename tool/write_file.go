@@ -2,11 +2,26 @@ package tool
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 
 	toolpkg "ai_agent/harness/tools"
 )
+
+const writeFileSchema = `{
+	"type": "object",
+	"properties": {
+		"path": {
+			"type": "string",
+			"description": "File path to write"
+		},
+		"content": {
+			"type": "string",
+			"description": "Content to write to the file"
+		}
+	},
+	"required": ["path", "content"],
+	"additionalProperties": false
+}`
 
 type WriteFile struct{}
 
@@ -19,37 +34,24 @@ func (w WriteFile) Name() string {
 }
 
 func (w WriteFile) Description() toolpkg.Descriptor {
-	schema, _ := json.Marshal(map[string]any{
-		"type": "object",
-		"properties": map[string]any{
-			"path": map[string]any{
-				"type":        "string",
-				"description": "File path to write",
-			},
-			"content": map[string]any{
-				"type":        "string",
-				"description": "Content to write to the file",
-			},
-		},
-		"required": []string{"path", "content"},
-	})
 	return toolpkg.Descriptor{
 		Name:        w.Name(),
 		Description: "Write content to a file",
-		InputSchema: json.RawMessage(schema),
+		InputSchema: json.RawMessage(writeFileSchema),
 	}
 }
 
 func (w WriteFile) Execute(cmd json.RawMessage) (toolpkg.ToolResult, error) {
+	if err := validateArgs(json.RawMessage(writeFileSchema), cmd); err != nil {
+		return toolpkg.ToolResult{}, err
+	}
+
 	var args struct {
 		Path    string `json:"path"`
 		Content string `json:"content"`
 	}
 	if err := json.Unmarshal(cmd, &args); err != nil {
 		return toolpkg.ToolResult{}, err
-	}
-	if args.Path == "" {
-		return toolpkg.ToolResult{}, errors.New("path is required")
 	}
 
 	if err := os.WriteFile(args.Path, []byte(args.Content), 0o644); err != nil {

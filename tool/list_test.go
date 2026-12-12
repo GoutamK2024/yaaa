@@ -89,6 +89,27 @@ func TestFileList_Execute_InvalidJSONReturnsError(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestFileList_Execute_WrongTypeForPathReturnsError(t *testing.T) {
+
+	l := newFileListTool()
+
+	_, err := l.Execute(json.RawMessage(`{"path": 123}`))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "path")
+	assert.Contains(t, err.Error(), "string")
+}
+
+func TestFileList_Execute_UnknownFieldReturnsError(t *testing.T) {
+
+	l := newFileListTool()
+
+	_, err := l.Execute(json.RawMessage(`{"path": "/tmp", "unknown": true}`))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unknown")
+}
+
 func TestFileList_Execute_NotDirectoryReturnsError(t *testing.T) {
 
 	tmpFile := filepath.Join(os.TempDir(), "testfile.txt")

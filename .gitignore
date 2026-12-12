@@ -12,3 +12,6 @@ coverage.*
 .env
 .idea/
 .vscode/
+
+# Sample / test fixtures
+sample/

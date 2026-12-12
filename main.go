@@ -7,10 +7,13 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/joho/godotenv"
+
 	"ai_agent/harness"
 	"ai_agent/harness/chat"
 	"ai_agent/harness/llm"
 	toolspkg "ai_agent/harness/tools"
+	"ai_agent/llm/sarvam"
 	"ai_agent/tool"
 )
 
@@ -33,15 +36,15 @@ func main() {
 }
 
 func createLLM() llm.LLM {
-	return stubLLM{}
-}
+	_ = godotenv.Load()
 
-type stubLLM struct{}
+	apiKey := os.Getenv("SARVAM_API_KEY")
+	if apiKey == "" {
+		fmt.Fprintln(os.Stderr, "SARVAM_API_KEY not set in .env")
+		os.Exit(1)
+	}
 
-func (stubLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
-	return llm.Response{
-		Message: "This is a stub response. Implement LLM interface to connect to a real model.",
-	}, nil
+	return sarvam.New(apiKey)
 }
 
 func createRegistry() *toolspkg.Registry {

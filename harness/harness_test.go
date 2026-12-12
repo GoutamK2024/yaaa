@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"ai_agent/harness/chat"
 	"ai_agent/harness/llm"
 	toolspkg "ai_agent/harness/tools"
@@ -13,9 +16,7 @@ import (
 type stubLLM struct{}
 
 func (stubLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
-	return llm.Response{
-		Message: "This is a stub response.",
-	}, nil
+	return llm.Response{Message: "This is a stub response."}, nil
 }
 
 type errorLLM struct{}
@@ -79,163 +80,209 @@ func testTools() []toolspkg.Tool {
 	}
 }
 
-func TestNewHarness(t *testing.T) {
-	tools := testTools()
-
-	h := NewHarness(&stubLLM{}, tools)
-
-	if h == nil {
-		t.Fatal("NewHarness returned nil")
-	}
-	if h.adapter == nil {
-		t.Fatal("adapter is nil")
-	}
-	if h.llm == nil {
-		t.Fatal("llm is nil")
-	}
-	if len(h.tools) != 4 {
-		t.Errorf("Expected 4 tools, got %d", len(h.tools))
-	}
+func newHarnessWithTools(llm llm.LLM, tools []toolspkg.Tool) *Harness {
+	return NewHarness(llm, tools)
 }
 
-func TestHarnessHandleData(t *testing.T) {
+func newHarnessWithStub(tools []toolspkg.Tool) *Harness {
+	return newHarnessWithTools(&stubLLM{}, tools)
+}
+
+func TestNewHarness_NotNil(t *testing.T) {
+	h := newHarnessWithStub(testTools())
+	require.NotNil(t, h)
+}
+
+func TestNewHarness_AdapterNotNil(t *testing.T) {
+	h := newHarnessWithStub(testTools())
+	require.NotNil(t, h.adapter)
+}
+
+func TestNewHarness_LLMNotNil(t *testing.T) {
+	h := newHarnessWithStub(testTools())
+	require.NotNil(t, h.llm)
+}
+
+func TestNewHarness_ToolsRegistered(t *testing.T) {
+	h := newHarnessWithStub(testTools())
+	require.Len(t, h.tools, 4)
+}
+
+func TestHarnessHandleData_NoError(t *testing.T) {
 	tools := testTools()
 	llmStub := &capturingLLM{}
-
-	h := NewHarness(llmStub, tools)
+	h := newHarnessWithTools(llmStub, tools)
 
 	err := h.handleData(context.Background(), "test message")
-	if err != nil {
-		t.Fatalf("handleData returned error: %v", err)
-	}
 
-	if llmStub.req == nil {
-		t.Fatal("NextMessage not called")
-	}
-	if len(llmStub.req.Messages) != 1 {
-		t.Fatalf("expected 1 message, got %d", len(llmStub.req.Messages))
-	}
-	if llmStub.req.Messages[0].Content() != "test message" {
-		t.Fatalf("message content = %q, want %q", llmStub.req.Messages[0].Content(), "test message")
-	}
-	if len(llmStub.req.Tools) != len(tools) {
-		t.Fatalf("expected %d tool descriptors, got %d", len(tools), len(llmStub.req.Tools))
-	}
+	require.NoError(t, err)
+}
+
+func TestHarnessHandleData_NextMessageCalled(t *testing.T) {
+	tools := testTools()
+	llmStub := &capturingLLM{}
+	h := newHarnessWithTools(llmStub, tools)
+
+	h.handleData(context.Background(), "test message")
+
+	require.NotNil(t, llmStub.req)
+}
+
+func TestHarnessHandleData_SingleMessage(t *testing.T) {
+	tools := testTools()
+	llmStub := &capturingLLM{}
+	h := newHarnessWithTools(llmStub, tools)
+
+	h.handleData(context.Background(), "test message")
+
+	require.Len(t, llmStub.req.Messages, 1)
+}
+
+func TestHarnessHandleData_MessageContent(t *testing.T) {
+	tools := testTools()
+	llmStub := &capturingLLM{}
+	h := newHarnessWithTools(llmStub, tools)
+
+	h.handleData(context.Background(), "test message")
+
+	require.Equal(t, "test message", llmStub.req.Messages[0].Content())
+}
+
+func TestHarnessHandleData_ToolDescriptorsCount(t *testing.T) {
+	tools := testTools()
+	llmStub := &capturingLLM{}
+	h := newHarnessWithTools(llmStub, tools)
+
+	h.handleData(context.Background(), "test message")
+
+	require.Len(t, llmStub.req.Tools, len(tools))
+}
+
+func TestHarnessHandleData_ToolDescriptorsMatch(t *testing.T) {
+	tools := testTools()
+	llmStub := &capturingLLM{}
+	h := newHarnessWithTools(llmStub, tools)
+
+	h.handleData(context.Background(), "test message")
+
 	toolNames := make(map[string]bool)
 	for _, t := range tools {
 		toolNames[t.Name()] = true
 	}
 	for _, desc := range llmStub.req.Tools {
-		if !toolNames[desc.Name] {
-			t.Fatalf("unexpected tool descriptor: %s", desc.Name)
-		}
+		assert.True(t, toolNames[desc.Name], "unexpected tool descriptor: %s", desc.Name)
 	}
+}
+
+func TestHarnessHandleData_AssistantMessageAdded(t *testing.T) {
+	tools := testTools()
+	llmStub := &capturingLLM{}
+	h := newHarnessWithTools(llmStub, tools)
+
+	h.handleData(context.Background(), "test message")
 
 	msgs := h.adapter.Chat().Messages()
-	if len(msgs) != 1 {
-		t.Fatalf("expected 1 assistant message, got %d", len(msgs))
-	}
-	if msgs[0].Role != "assistant" {
-		t.Fatalf("message role = %q, want %q", msgs[0].Role, "assistant")
-	}
-	if msgs[0].Content != "ok" {
-		t.Fatalf("message content = %q, want %q", msgs[0].Content, "ok")
-	}
+	require.Len(t, msgs, 1)
 }
 
-func TestHarnessHandleExit(t *testing.T) {
-	h := NewHarness(&stubLLM{}, nil)
+func TestHarnessHandleData_AssistantMessageRole(t *testing.T) {
+	tools := testTools()
+	llmStub := &capturingLLM{}
+	h := newHarnessWithTools(llmStub, tools)
+
+	h.handleData(context.Background(), "test message")
+
+	msgs := h.adapter.Chat().Messages()
+	require.Equal(t, "assistant", msgs[0].Role)
+}
+
+func TestHarnessHandleData_AssistantMessageContent(t *testing.T) {
+	tools := testTools()
+	llmStub := &capturingLLM{}
+	h := newHarnessWithTools(llmStub, tools)
+
+	h.handleData(context.Background(), "test message")
+
+	msgs := h.adapter.Chat().Messages()
+	require.Equal(t, "ok", msgs[0].Content)
+}
+
+func TestHarnessHandleExit_ShouldQuit(t *testing.T) {
+	h := newHarnessWithStub(nil)
 
 	result, err := h.handleExit(context.Background(), nil, "")
-	if err != nil {
-		t.Errorf("handleExit returned error: %v", err)
-	}
-	if !result.ShouldQuit {
-		t.Error("handleExit should return ShouldQuit=true")
-	}
+
+	require.NoError(t, err)
+	require.True(t, result.ShouldQuit)
 }
 
-func TestHarnessHandleQuit(t *testing.T) {
-	h := NewHarness(&stubLLM{}, nil)
+func TestHarnessHandleQuit_ShouldQuit(t *testing.T) {
+	h := newHarnessWithStub(nil)
 
 	result, err := h.handleQuit(context.Background(), nil, "")
-	if err != nil {
-		t.Errorf("handleQuit returned error: %v", err)
-	}
-	if !result.ShouldQuit {
-		t.Error("handleQuit should return ShouldQuit=true")
-	}
+
+	require.NoError(t, err)
+	require.True(t, result.ShouldQuit)
 }
 
-func TestHarnessHandleHelp(t *testing.T) {
-	h := NewHarness(&stubLLM{}, nil)
+func TestHarnessHandleHelp_NoQuit(t *testing.T) {
+	h := newHarnessWithStub(nil)
 
 	result, err := h.handleHelp(context.Background(), nil, "")
-	if err != nil {
-		t.Errorf("handleHelp returned error: %v", err)
-	}
-	if result.ShouldQuit {
-		t.Error("handleHelp should not return ShouldQuit=true")
-	}
+
+	require.NoError(t, err)
+	require.False(t, result.ShouldQuit)
 }
 
-func TestHarnessHandleModel(t *testing.T) {
-	h := NewHarness(&stubLLM{}, nil)
+func TestHarnessHandleModel_NoQuit(t *testing.T) {
+	h := newHarnessWithStub(nil)
 
 	result, err := h.handleModel(context.Background(), nil, "")
-	if err != nil {
-		t.Errorf("handleModel returned error: %v", err)
-	}
-	if result.ShouldQuit {
-		t.Error("handleModel should not return ShouldQuit=true")
-	}
 
-	result, err = h.handleModel(context.Background(), nil, "gpt-4")
-	if err != nil {
-		t.Errorf("handleModel returned error: %v", err)
-	}
-	if result.ShouldQuit {
-		t.Error("handleModel should not return ShouldQuit=true")
-	}
+	require.NoError(t, err)
+	require.False(t, result.ShouldQuit)
 }
 
-func TestHarnessHandleCtrlC(t *testing.T) {
-	h := NewHarness(&stubLLM{}, nil)
+func TestHarnessHandleModel_WithModel_NoQuit(t *testing.T) {
+	h := newHarnessWithStub(nil)
+
+	result, err := h.handleModel(context.Background(), nil, "gpt-4")
+
+	require.NoError(t, err)
+	require.False(t, result.ShouldQuit)
+}
+
+func TestHarnessHandleCtrlC_ShouldQuit(t *testing.T) {
+	h := newHarnessWithStub(nil)
 
 	result, err := h.handleCtrlC(context.Background(), nil, "")
-	if err != nil {
-		t.Errorf("handleCtrlC returned error: %v", err)
-	}
-	if !result.ShouldQuit {
-		t.Error("handleCtrlC should return ShouldQuit=true")
-	}
+
+	require.NoError(t, err)
+	require.True(t, result.ShouldQuit)
 }
 
-func TestHarnessStart(t *testing.T) {
-	h := NewHarness(&stubLLM{}, nil)
+func TestHarnessStart_NoError(t *testing.T) {
+	h := newHarnessWithStub(nil)
 	h.adapter = &fakeView{chat: chat.New()}
 
 	err := h.Start(context.Background())
-	if err != nil {
-		t.Errorf("Start() returned error: %v", err)
-	}
+
+	require.NoError(t, err)
 }
 
 func TestHarnessStart_Error(t *testing.T) {
-	h := NewHarness(&stubLLM{}, nil)
+	h := newHarnessWithStub(nil)
 	h.adapter = &fakeView{chat: chat.New(), runErr: errTestLLM}
 
 	err := h.Start(context.Background())
-	if err != errTestLLM {
-		t.Fatalf("Start() expected errTestLLM, got %v", err)
-	}
+
+	require.Equal(t, errTestLLM, err)
 }
 
 func TestHarnessHandleData_Error(t *testing.T) {
-	h := NewHarness(&errorLLM{}, nil)
+	h := newHarnessWithTools(&errorLLM{}, nil)
 
 	err := h.handleData(context.Background(), "test message")
-	if err != errTestLLM {
-		t.Fatalf("handleData expected errTestLLM, got %v", err)
-	}
+
+	require.Equal(t, errTestLLM, err)
 }

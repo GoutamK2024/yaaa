@@ -4,125 +4,9 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
-
-func TestNew(t *testing.T) {
-	c := New()
-	if c == nil {
-		t.Fatal("New() returned nil")
-	}
-	if c.messages == nil {
-		t.Fatal("messages is nil")
-	}
-	if c.controls == nil {
-		t.Fatal("controls is nil")
-	}
-	if c.keyCombos == nil {
-		t.Fatal("keyCombos is nil")
-	}
-}
-
-func TestAddMessage(t *testing.T) {
-	c := New()
-	before := time.Now()
-	c.AddMessage("user", "hello")
-	after := time.Now()
-
-	if len(c.messages) != 1 {
-		t.Fatalf("expected 1 message, got %d", len(c.messages))
-	}
-	msg := c.messages[0]
-	if msg.Role != "user" {
-		t.Fatalf("Role = %q, want %q", msg.Role, "user")
-	}
-	if msg.Content != "hello" {
-		t.Fatalf("Content = %q, want %q", msg.Content, "hello")
-	}
-	if msg.Timestamp.Before(before) || msg.Timestamp.After(after) {
-		t.Fatalf("Timestamp out of range: %v", msg.Timestamp)
-	}
-}
-
-func TestProcessInput_Empty(t *testing.T) {
-	c := New()
-	result, err := c.ProcessInput(context.Background(), "")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.ShouldQuit {
-		t.Fatal("ShouldQuit should be false for empty input")
-	}
-	if len(c.messages) != 0 {
-		t.Fatalf("expected no messages, got %d", len(c.messages))
-	}
-}
-
-func TestProcessInput_Whitespace(t *testing.T) {
-	c := New()
-	result, err := c.ProcessInput(context.Background(), "   ")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.ShouldQuit {
-		t.Fatal("ShouldQuit should be false for whitespace")
-	}
-	if len(c.messages) != 0 {
-		t.Fatalf("expected no messages, got %d", len(c.messages))
-	}
-}
-
-func TestProcessInput_PlainText(t *testing.T) {
-	c := New()
-	result, err := c.ProcessInput(context.Background(), "hello world")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.ShouldQuit {
-		t.Fatal("ShouldQuit should be false")
-	}
-	if len(c.messages) != 1 {
-		t.Fatalf("expected 1 message, got %d", len(c.messages))
-	}
-	if c.messages[0].Role != "user" {
-		t.Fatalf("Role = %q, want %q", c.messages[0].Role, "user")
-	}
-	if c.messages[0].Content != "hello world" {
-		t.Fatalf("Content = %q, want %q", c.messages[0].Content, "hello world")
-	}
-}
-
-func TestProcessInput_WithDataHandler(t *testing.T) {
-	c := New()
-	var called bool
-	c.RegisterData(func(ctx context.Context, msg string) error {
-		called = true
-		if msg != "test" {
-			t.Fatalf("data handler got %q, want %q", msg, "test")
-		}
-		return nil
-	})
-	_, err := c.ProcessInput(context.Background(), "test")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !called {
-		t.Fatal("data handler not called")
-	}
-}
-
-func TestProcessInput_DataHandlerError(t *testing.T) {
-	c := New()
-	c.RegisterData(func(ctx context.Context, msg string) error {
-		return errTest
-	})
-	result, err := c.ProcessInput(context.Background(), "test")
-	if err != errTest {
-		t.Fatalf("expected errTest, got %v", err)
-	}
-	if result.ShouldQuit {
-		t.Fatal("ShouldQuit should be false")
-	}
-}
 
 var errTest = &testError{}
 
@@ -132,205 +16,270 @@ func (e *testError) Error() string {
 	return "test error"
 }
 
+func newChat() *Chat {
+	return New()
+}
+
+func TestNew_NotNil(t *testing.T) {
+	c := newChat()
+	require.NotNil(t, c)
+}
+
+func TestNew_MessagesNotNil(t *testing.T) {
+	c := newChat()
+	require.NotNil(t, c.messages)
+}
+
+func TestNew_ControlsNotNil(t *testing.T) {
+	c := newChat()
+	require.NotNil(t, c.controls)
+}
+
+func TestNew_KeyCombosNotNil(t *testing.T) {
+	c := newChat()
+	require.NotNil(t, c.keyCombos)
+}
+
+func TestAddMessage(t *testing.T) {
+	c := newChat()
+	before := time.Now()
+	c.AddMessage("user", "hello")
+	after := time.Now()
+
+	require.Len(t, c.messages, 1)
+	msg := c.messages[0]
+	require.Equal(t, "user", msg.Role)
+	require.Equal(t, "hello", msg.Content)
+	require.True(t, !msg.Timestamp.Before(before) && !msg.Timestamp.After(after))
+}
+
+func TestProcessInput_Empty(t *testing.T) {
+	c := newChat()
+
+	result, err := c.ProcessInput(context.Background(), "")
+
+	require.NoError(t, err)
+	require.False(t, result.ShouldQuit)
+	require.Empty(t, c.messages)
+}
+
+func TestProcessInput_Whitespace(t *testing.T) {
+	c := newChat()
+
+	result, err := c.ProcessInput(context.Background(), "   ")
+
+	require.NoError(t, err)
+	require.False(t, result.ShouldQuit)
+	require.Empty(t, c.messages)
+}
+
+func TestProcessInput_PlainText(t *testing.T) {
+	c := newChat()
+
+	result, err := c.ProcessInput(context.Background(), "hello world")
+
+	require.NoError(t, err)
+	require.False(t, result.ShouldQuit)
+	require.Len(t, c.messages, 1)
+	require.Equal(t, "user", c.messages[0].Role)
+	require.Equal(t, "hello world", c.messages[0].Content)
+}
+
+func TestProcessInput_WithDataHandler(t *testing.T) {
+	c := newChat()
+	var called bool
+	c.RegisterData(func(ctx context.Context, msg string) error {
+		called = true
+		require.Equal(t, "test", msg)
+		return nil
+	})
+
+	_, err := c.ProcessInput(context.Background(), "test")
+
+	require.NoError(t, err)
+	require.True(t, called)
+}
+
+func TestProcessInput_DataHandlerError(t *testing.T) {
+	c := newChat()
+	c.RegisterData(func(ctx context.Context, msg string) error {
+		return errTest
+	})
+
+	result, err := c.ProcessInput(context.Background(), "test")
+
+	require.Equal(t, errTest, err)
+	require.False(t, result.ShouldQuit)
+}
+
 func TestProcessInput_UnknownCommand(t *testing.T) {
-	c := New()
+	c := newChat()
+
 	result, err := c.ProcessInput(context.Background(), "/unknown")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.ShouldQuit {
-		t.Fatal("ShouldQuit should be false")
-	}
-	if len(c.messages) != 2 {
-		t.Fatalf("expected 2 messages (user + system), got %d", len(c.messages))
-	}
-	if c.messages[0].Role != "user" {
-		t.Fatalf("first message Role = %q, want %q", c.messages[0].Role, "user")
-	}
-	if c.messages[1].Role != "system" {
-		t.Fatalf("second message Role = %q, want %q", c.messages[1].Role, "system")
-	}
-	if c.messages[1].Content != "Unknown command: /unknown" {
-		t.Fatalf("system message = %q", c.messages[1].Content)
-	}
+
+	require.NoError(t, err)
+	require.False(t, result.ShouldQuit)
+	require.Len(t, c.messages, 2)
+	require.Equal(t, "user", c.messages[0].Role)
+	require.Equal(t, "system", c.messages[1].Role)
+	require.Equal(t, "Unknown command: /unknown", c.messages[1].Content)
 }
 
 func TestProcessInput_CommandWithArgs(t *testing.T) {
-	c := New()
+	c := newChat()
 	var capturedArgs string
 	c.RegisterControl("/test", func(ctx context.Context, chat *Chat, args string) (ControlResult, error) {
 		capturedArgs = args
 		return ControlResult{}, nil
 	})
+
 	result, err := c.ProcessInput(context.Background(), "/test some args")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.ShouldQuit {
-		t.Fatal("ShouldQuit should be false")
-	}
-	if capturedArgs != "some args" {
-		t.Fatalf("args = %q, want %q", capturedArgs, "some args")
-	}
+
+	require.NoError(t, err)
+	require.False(t, result.ShouldQuit)
+	require.Equal(t, "some args", capturedArgs)
 }
 
 func TestProcessInput_CommandCaseInsensitive(t *testing.T) {
-	c := New()
+	c := newChat()
 	var called bool
 	c.RegisterControl("/TEST", func(ctx context.Context, chat *Chat, args string) (ControlResult, error) {
 		called = true
 		return ControlResult{}, nil
 	})
+
 	_, err := c.ProcessInput(context.Background(), "/test")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !called {
-		t.Fatal("control not called for lowercase command")
-	}
+
+	require.NoError(t, err)
+	require.True(t, called)
 }
 
-func TestHandleCommand(t *testing.T) {
-	c := New()
+func TestHandleCommand_ShouldQuit(t *testing.T) {
+	c := newChat()
 	c.RegisterControl("/cmd", func(ctx context.Context, chat *Chat, args string) (ControlResult, error) {
 		return ControlResult{ShouldQuit: true}, nil
 	})
+
 	result, err := c.handleCommand(context.Background(), "/cmd args")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !result.ShouldQuit {
-		t.Fatal("ShouldQuit should be true")
-	}
+
+	require.NoError(t, err)
+	require.True(t, result.ShouldQuit)
 }
 
 func TestRegisterData(t *testing.T) {
-	c := New()
+	c := newChat()
 	var called bool
 	c.RegisterData(func(ctx context.Context, msg string) error {
 		called = true
 		return nil
 	})
+
 	_, err := c.ProcessInput(context.Background(), "test")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !called {
-		t.Fatal("RegisterData not called")
-	}
+
+	require.NoError(t, err)
+	require.True(t, called)
 }
 
 func TestRegisterControl(t *testing.T) {
-	c := New()
+	c := newChat()
 	var called bool
 	c.RegisterControl("/cmd", func(ctx context.Context, chat *Chat, args string) (ControlResult, error) {
 		called = true
 		return ControlResult{}, nil
 	})
+
 	c.ProcessInput(context.Background(), "/cmd")
-	if !called {
-		t.Fatal("RegisterControl not called")
-	}
+	require.True(t, called)
 }
 
 func TestRegisterKeyCombo(t *testing.T) {
-	c := New()
+	c := newChat()
 	c.RegisterKeyCombo(KeyCombo{Ctrl: true, Key: 'x'}, func(ctx context.Context, chat *Chat, args string) (ControlResult, error) {
 		return ControlResult{}, nil
 	})
-	if len(c.keyCombos) != 1 {
-		t.Fatalf("expected 1 key combo, got %d", len(c.keyCombos))
-	}
+
+	require.Len(t, c.keyCombos, 1)
 }
 
 func TestMessages(t *testing.T) {
-	c := New()
+	c := newChat()
 	c.AddMessage("user", "msg1")
 	c.AddMessage("assistant", "msg2")
+
 	msgs := c.Messages()
-	if len(msgs) != 2 {
-		t.Fatalf("len = %d, want 2", len(msgs))
-	}
-	if msgs[0].Role != "user" {
-		t.Fatalf("first message Role = %q, want %q", msgs[0].Role, "user")
-	}
-	if msgs[1].Role != "assistant" {
-		t.Fatalf("second message Role = %q, want %q", msgs[1].Role, "assistant")
-	}
+	require.Len(t, msgs, 2)
+	require.Equal(t, "user", msgs[0].Role)
+	require.Equal(t, "assistant", msgs[1].Role)
 }
 
 func TestInput_SetInput(t *testing.T) {
-	c := New()
+	c := newChat()
 	c.SetInput("hello")
-	if c.Input() != "hello" {
-		t.Fatalf("Input() = %q, want %q", c.Input(), "hello")
-	}
+
+	require.Equal(t, "hello", c.Input())
 }
 
 func TestInput_AppendInput(t *testing.T) {
-	c := New()
+	c := newChat()
 	c.AppendInput("hel")
 	c.AppendInput("lo")
-	if c.Input() != "hello" {
-		t.Fatalf("Input() = %q, want %q", c.Input(), "hello")
-	}
+
+	require.Equal(t, "hello", c.Input())
 }
 
 func TestInput_Backspace(t *testing.T) {
-	c := New()
+	c := newChat()
 	c.SetInput("hello")
 	c.Backspace()
-	if c.Input() != "hell" {
-		t.Fatalf("Input() = %q, want %q", c.Input(), "hell")
-	}
+
+	require.Equal(t, "hell", c.Input())
 	c.Backspace()
 	c.Backspace()
 	c.Backspace()
 	c.Backspace()
-	if c.Input() != "" {
-		t.Fatalf("Input() = %q, want empty after multiple backspace", c.Input())
-	}
+	require.Empty(t, c.Input())
 }
 
 func TestInput_BackspaceEmpty(t *testing.T) {
-	c := New()
+	c := newChat()
 	c.Backspace()
-	if c.Input() != "" {
-		t.Fatalf("Input() = %q, want empty", c.Input())
-	}
+
+	require.Empty(t, c.Input())
 }
 
 func TestInput_ClearInput(t *testing.T) {
-	c := New()
+	c := newChat()
 	c.SetInput("hello")
 	c.ClearInput()
-	if c.Input() != "" {
-		t.Fatalf("Input() = %q, want empty", c.Input())
-	}
+
+	require.Empty(t, c.Input())
 }
 
-func TestError(t *testing.T) {
-	c := New()
-	if c.Error() != nil {
-		t.Fatalf("Error() = %v, want nil", c.Error())
-	}
+func TestError_InitiallyNil(t *testing.T) {
+	c := newChat()
+
+	require.Nil(t, c.Error())
+}
+
+func TestError_SetError(t *testing.T) {
+	c := newChat()
 	c.SetError(errTest)
-	if c.Error() != errTest {
-		t.Fatalf("Error() = %v, want errTest", c.Error())
-	}
+
+	require.Equal(t, errTest, c.Error())
+}
+
+func TestError_ClearError(t *testing.T) {
+	c := newChat()
+	c.SetError(errTest)
 	c.ClearError()
-	if c.Error() != nil {
-		t.Fatalf("Error() = %v, want nil after ClearError", c.Error())
-	}
+
+	require.Nil(t, c.Error())
 }
 
 func TestNewView(t *testing.T) {
-	c := New()
+	c := newChat()
 	v := c.NewView()
-	if v == nil {
-		t.Fatal("NewView() returned nil")
-	}
-	if v.Chat() != c {
-		t.Fatal("NewView().Chat() != original chat")
-	}
+
+	require.NotNil(t, v)
+	require.Equal(t, c, v.Chat())
 }

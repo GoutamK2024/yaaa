@@ -30,10 +30,9 @@ func NewHarness(c *chat.Chat, l llm.LLM, tools []toolspkg.Tool) *Harness {
 }
 
 func (h *Harness) handleData(ctx context.Context, c *chat.Chat, msg string) error {
-	// Collect tool descriptors from registered tools
-	var toolDescriptors []toolspkg.Descriptor
-	for _, t := range h.tools {
-		toolDescriptors = append(toolDescriptors, t.Description())
+	toolDescriptors := make([]toolspkg.Descriptor, len(h.tools))
+	for i, t := range h.tools {
+		toolDescriptors[i] = t.Description()
 	}
 
 	req := llm.Request{

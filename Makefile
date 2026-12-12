@@ -2,7 +2,7 @@ BINARY  ?= ai_agent
 BIN_DIR ?= bin
 COVERAGE_THRESHOLD ?= 95
 
-.PHONY: lint build test run coverage coverage-report
+.PHONY: lint build test run coverage coverage-report license-check notices
 
 lint:
 	@echo "==> Linting"
@@ -31,3 +31,18 @@ coverage:
 coverage-report:
 	@echo "==> Coverage report"
 	@go tool cover -func=coverage.out | grep -v "main.go" | grep -v "execute"
+
+license-check:
+	@echo "==> Checking dependency licenses"
+	go tool go-licenses check ./... \
+		--allowed_licenses=MIT,BSD-3-Clause,Apache-2.0,ISC,BSD-2-Clause \
+		--ignore=ai_agent --ignore=ai_agent/harness --ignore=ai_agent/harness/chat \
+		--ignore=ai_agent/harness/llm --ignore=ai_agent/harness/tools --ignore=ai_agent/tool
+
+notices:
+	@echo "==> Regenerating THIRD-PARTY-NOTICES.md"
+	go tool go-licenses save ./... \
+		--ignore=ai_agent --ignore=ai_agent/harness --ignore=ai_agent/harness/chat \
+		--ignore=ai_agent/harness/llm --ignore=ai_agent/harness/tools --ignore=ai_agent/tool \
+		--save_path=/tmp/licenses --force
+	@echo "Run the aggregation script to update THIRD-PARTY-NOTICES.md"

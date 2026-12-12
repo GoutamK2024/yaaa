@@ -30,3 +30,11 @@ jobs:
 
       - name: Coverage
         run: make coverage
+
+      - name: License check
+        run: make license-check
+
+      - name: Notices up to date
+        run: |
+          make notices
+          git diff --exit-code THIRD-PARTY-NOTICES.md

@@ -30,10 +30,19 @@ func (r *Registry) Get(name string) (tool Tool, ok bool) {
 	return tool, ok
 }
 
-func (r *Registry) GetAll() []Tool {
+func (r *Registry) getAll() []Tool {
 	result := make([]Tool, 0, len(r.tools))
 	for _, t := range r.tools {
 		result = append(result, t)
 	}
 	return result
+}
+
+func (r *Registry) GetAllDescriptors() []Descriptor {
+	tools := r.getAll()
+	descriptors := make([]Descriptor, 0, len(tools))
+	for _, t := range tools {
+		descriptors = append(descriptors, t.Description())
+	}
+	return descriptors
 }

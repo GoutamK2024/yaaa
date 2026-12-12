@@ -23,6 +23,10 @@ func (m *Memory) AppendAssistantMessage(content string, toolCalls ...llm.ToolCal
 	m.messages = append(m.messages, llm.NewAssistantMessage(content, toolCalls...))
 }
 
+func (m *Memory) AppendToolMessage(content string, callID llm.CallID) {
+	m.messages = append(m.messages, llm.NewToolMessage(content, callID))
+}
+
 func (m *Memory) Reset() {
 	m.messages = nil
 }

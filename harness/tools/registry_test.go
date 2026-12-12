@@ -81,6 +81,10 @@ func (f fakeTool) Name() string                                { return f.name }
 func (f fakeTool) Description() Descriptor                     { return f.desc }
 func (f fakeTool) Execute(json.RawMessage) (ToolResult, error) { return ToolResult{}, nil }
 
+func fakeToolWithDesc(name string) fakeTool {
+	return fakeTool{name: name, desc: Descriptor{Name: name, Description: name}}
+}
+
 func emptyRegistry(t *testing.T) *Registry {
 	t.Helper()
 	return newRegistry(t)
@@ -108,7 +112,7 @@ func newRegistry(t *testing.T, names ...string) *Registry {
 	t.Helper()
 	r := NewRegistry()
 	for _, name := range names {
-		registerTool(t, r, fakeTool{name: name})
+		registerTool(t, r, fakeToolWithDesc(name))
 	}
 	return r
 }
@@ -116,4 +120,30 @@ func newRegistry(t *testing.T, names ...string) *Registry {
 func registerTool(t *testing.T, r *Registry, tool Tool) {
 	t.Helper()
 	require.NoError(t, r.Register(tool))
+}
+
+func TestRegistry_GetAllDescriptorsReturnsAllDescriptors(t *testing.T) {
+	r := registryWithTools(t, "a", "b", "c")
+
+	descriptors := r.GetAllDescriptors()
+
+	require.Len(t, descriptors, 3)
+	names := make(map[string]bool)
+	for _, desc := range descriptors {
+		names[desc.Name] = true
+	}
+	assert.True(t, names["a"])
+	assert.True(t, names["b"])
+	assert.True(t, names["c"])
+}
+
+func TestRegistry_GetAllDescriptorsIncludesDescription(t *testing.T) {
+	r := registryWithTools(t, "a", "b", "c")
+
+	descriptors := r.GetAllDescriptors()
+
+	require.Len(t, descriptors, 3)
+	for _, desc := range descriptors {
+		assert.Equal(t, desc.Name, desc.Description)
+	}
 }

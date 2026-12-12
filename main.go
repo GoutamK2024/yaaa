@@ -21,12 +21,11 @@ func main() {
 	setupSignalHandler(cancel)
 
 	registry := createRegistry()
-	tools := registry.GetAll()
 
 	llmClient := createLLM()
 
 	c := chat.New(createViewFactory)
-	harness.NewHarness(c, llmClient, tools)
+	harness.NewHarness(c, llmClient, registry)
 	if err := c.Run(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)

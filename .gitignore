@@ -1,5 +1,6 @@
 # Build output
 bin/
+ai_agent
 
 # Go test / coverage artifacts
 *.test

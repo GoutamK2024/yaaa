@@ -11,69 +11,57 @@ import (
 )
 
 func TestTestRunner_Name(t *testing.T) {
-	// Arrange
+
 	tr := newTestRunner()
 
-	// Act
 	name := tr.Name()
 
-	// Assert
 	assert.Equal(t, "test_runner", name)
 }
 
 func TestTestRunner_Description_Name(t *testing.T) {
-	// Arrange
+
 	tr := newTestRunner()
 
-	// Act
 	desc := tr.Description()
 
-	// Assert
 	assert.Equal(t, "test_runner", desc.Name)
 }
 
 func TestTestRunner_Description_Description(t *testing.T) {
-	// Arrange
+
 	tr := newTestRunner()
 
-	// Act
 	desc := tr.Description()
 
-	// Assert
 	assert.Equal(t, "Run Go tests and return results", desc.Description)
 }
 
 func TestTestRunner_Description_InputSchemaNotNil(t *testing.T) {
-	// Arrange
+
 	tr := newTestRunner()
 
-	// Act
 	desc := tr.Description()
 
-	// Assert
 	assert.NotNil(t, desc.InputSchema)
 }
 
 func TestTestRunner_Description_InputSchemaValidJSON(t *testing.T) {
-	// Arrange
+
 	tr := newTestRunner()
 
-	// Act
 	desc := tr.Description()
 
-	// Assert
 	var schema map[string]any
 	require.NoError(t, json.Unmarshal(desc.InputSchema, &schema))
 }
 
 func TestTestRunner_Description_InputSchemaHasPackageProperty(t *testing.T) {
-	// Arrange
+
 	tr := newTestRunner()
 
-	// Act
 	desc := tr.Description()
 
-	// Assert
 	var schema map[string]any
 	require.NoError(t, json.Unmarshal(desc.InputSchema, &schema))
 	props := schema["properties"].(map[string]any)
@@ -81,13 +69,11 @@ func TestTestRunner_Description_InputSchemaHasPackageProperty(t *testing.T) {
 }
 
 func TestTestRunner_Description_InputSchemaHasVerboseProperty(t *testing.T) {
-	// Arrange
+
 	tr := newTestRunner()
 
-	// Act
 	desc := tr.Description()
 
-	// Assert
 	var schema map[string]any
 	require.NoError(t, json.Unmarshal(desc.InputSchema, &schema))
 	props := schema["properties"].(map[string]any)
@@ -95,13 +81,11 @@ func TestTestRunner_Description_InputSchemaHasVerboseProperty(t *testing.T) {
 }
 
 func TestTestRunner_Description_InputSchemaHasTimeoutProperty(t *testing.T) {
-	// Arrange
+
 	tr := newTestRunner()
 
-	// Act
 	desc := tr.Description()
 
-	// Assert
 	var schema map[string]any
 	require.NoError(t, json.Unmarshal(desc.InputSchema, &schema))
 	props := schema["properties"].(map[string]any)
@@ -109,14 +93,12 @@ func TestTestRunner_Description_InputSchemaHasTimeoutProperty(t *testing.T) {
 }
 
 func TestTestRunner_Execute_Passes(t *testing.T) {
-	// Arrange
+
 	tr := newTestRunner()
 	cmd := json.RawMessage(`{"package": "ai_agent/harness/tools", "verbose": true}`)
 
-	// Act
 	res, err := tr.Execute(cmd)
 
-	// Assert
 	require.NoError(t, err)
 
 	var out map[string]any
@@ -127,7 +109,7 @@ func TestTestRunner_Execute_Passes(t *testing.T) {
 }
 
 func TestTestRunner_Execute_DefaultPackage(t *testing.T) {
-	// Arrange
+
 	tr := newTestRunnerWithFakeCommand(func(name string, args ...string) testCommand {
 		return &fakeCommand{
 			output: []byte("ok  ai_agent/harness/tools  0.001s"),
@@ -136,10 +118,8 @@ func TestTestRunner_Execute_DefaultPackage(t *testing.T) {
 	})
 	cmd := json.RawMessage(`{"package": ""}`)
 
-	// Act
 	res, err := tr.Execute(cmd)
 
-	// Assert
 	require.NoError(t, err)
 
 	var out map[string]any
@@ -148,7 +128,7 @@ func TestTestRunner_Execute_DefaultPackage(t *testing.T) {
 }
 
 func TestTestRunner_Execute_VerboseFlag(t *testing.T) {
-	// Arrange
+
 	capturedArgs := newCapturedArgs()
 	tr := newTestRunnerWithFakeCommand(func(name string, args ...string) testCommand {
 		capturedArgs.set(args)
@@ -159,10 +139,8 @@ func TestTestRunner_Execute_VerboseFlag(t *testing.T) {
 	})
 	cmd := json.RawMessage(`{"package": "ai_agent/harness/tools", "verbose": true}`)
 
-	// Act
 	res, err := tr.Execute(cmd)
 
-	// Assert
 	require.NoError(t, err)
 
 	var out map[string]any
@@ -172,7 +150,7 @@ func TestTestRunner_Execute_VerboseFlag(t *testing.T) {
 }
 
 func TestTestRunner_Execute_TimeoutFlag(t *testing.T) {
-	// Arrange
+
 	capturedArgs := newCapturedArgs()
 	tr := newTestRunnerWithFakeCommand(func(name string, args ...string) testCommand {
 		capturedArgs.set(args)
@@ -183,10 +161,8 @@ func TestTestRunner_Execute_TimeoutFlag(t *testing.T) {
 	})
 	cmd := json.RawMessage(`{"package": "ai_agent/harness/tools", "timeout": "30s"}`)
 
-	// Act
 	res, err := tr.Execute(cmd)
 
-	// Assert
 	require.NoError(t, err)
 
 	var out map[string]any
@@ -204,18 +180,16 @@ func TestTestRunner_Execute_TimeoutFlag(t *testing.T) {
 }
 
 func TestTestRunner_Execute_InvalidJSONReturnsError(t *testing.T) {
-	// Arrange
+
 	tr := newTestRunner()
 
-	// Act
 	_, err := tr.Execute(json.RawMessage(`{invalid`))
 
-	// Assert
 	require.Error(t, err)
 }
 
 func TestTestRunner_Execute_CommandErrorReturnsFailed(t *testing.T) {
-	// Arrange
+
 	tr := newTestRunnerWithFakeCommand(func(name string, args ...string) testCommand {
 		return &fakeCommand{
 			output: []byte("FAIL  ai_agent/harness/tools  0.001s"),
@@ -224,10 +198,8 @@ func TestTestRunner_Execute_CommandErrorReturnsFailed(t *testing.T) {
 	})
 	cmd := json.RawMessage(`{"package": "ai_agent/harness/tools"}`)
 
-	// Act
 	res, err := tr.Execute(cmd)
 
-	// Assert
 	require.NoError(t, err)
 
 	var out map[string]any

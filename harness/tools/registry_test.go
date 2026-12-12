@@ -59,15 +59,14 @@ func TestRegistry_KeepsOriginalOnDuplicate(t *testing.T) {
 }
 
 func TestRegistry_EachToolIsIndependentlyRetrievable(t *testing.T) {
-	// Arrange
+
 	r := registryWithTools(t, "a", "b", "c")
 
 	for _, name := range []string{"a", "b", "c"} {
 		t.Run(name, func(t *testing.T) {
-			// Act
+
 			got, _ := r.Get(name)
 
-			// Assert
 			assert.Equal(t, name, got.Name())
 		})
 	}

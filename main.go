@@ -25,7 +25,7 @@ func main() {
 
 	llmClient := createLLM()
 
-	c := chat.New()
+	c := chat.New(createViewFactory)
 	harness.NewHarness(c, llmClient, tools)
 	if err := c.Run(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
@@ -61,4 +61,8 @@ func setupSignalHandler(cancel context.CancelFunc) {
 		<-sigCh
 		cancel()
 	}()
+}
+
+func createViewFactory(c *chat.Chat) chat.ViewRunner {
+	return chat.NewView(c)
 }

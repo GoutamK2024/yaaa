@@ -68,7 +68,9 @@ func testTools() []toolspkg.Tool {
 }
 
 func newHarnessWithTools(llm llm.LLM, tools []toolspkg.Tool) *Harness {
-	return NewHarness(chat.New(), llm, tools)
+	return NewHarness(chat.New(func(c *chat.Chat) chat.ViewRunner {
+		return chat.NewView(c)
+	}), llm, tools)
 }
 
 func newHarnessWithStub(tools []toolspkg.Tool) *Harness {
@@ -95,7 +97,7 @@ func TestHarnessHandleData_NoError(t *testing.T) {
 	llmStub := &capturingLLM{}
 	h := newHarnessWithTools(llmStub, tools)
 
-	c := chat.New()
+	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
 	err := h.handleData(context.Background(), c, "test message")
 
 	require.NoError(t, err)
@@ -106,7 +108,7 @@ func TestHarnessHandleData_NextMessageCalled(t *testing.T) {
 	llmStub := &capturingLLM{}
 	h := newHarnessWithTools(llmStub, tools)
 
-	c := chat.New()
+	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
 	h.handleData(context.Background(), c, "test message")
 
 	require.NotNil(t, llmStub.req)
@@ -117,7 +119,7 @@ func TestHarnessHandleData_SingleMessage(t *testing.T) {
 	llmStub := &capturingLLM{}
 	h := newHarnessWithTools(llmStub, tools)
 
-	c := chat.New()
+	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
 	h.handleData(context.Background(), c, "test message")
 
 	require.Len(t, llmStub.req.Messages, 1)
@@ -128,7 +130,7 @@ func TestHarnessHandleData_MessageContent(t *testing.T) {
 	llmStub := &capturingLLM{}
 	h := newHarnessWithTools(llmStub, tools)
 
-	c := chat.New()
+	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
 	h.handleData(context.Background(), c, "test message")
 
 	require.Equal(t, "test message", llmStub.req.Messages[0].Content())
@@ -139,7 +141,7 @@ func TestHarnessHandleData_ToolDescriptorsCount(t *testing.T) {
 	llmStub := &capturingLLM{}
 	h := newHarnessWithTools(llmStub, tools)
 
-	c := chat.New()
+	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
 	h.handleData(context.Background(), c, "test message")
 
 	require.Len(t, llmStub.req.Tools, len(tools))
@@ -150,7 +152,7 @@ func TestHarnessHandleData_ToolDescriptorsMatch(t *testing.T) {
 	llmStub := &capturingLLM{}
 	h := newHarnessWithTools(llmStub, tools)
 
-	c := chat.New()
+	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
 	h.handleData(context.Background(), c, "test message")
 
 	toolNames := make(map[string]bool)
@@ -167,7 +169,7 @@ func TestHarnessHandleData_AssistantMessageAdded(t *testing.T) {
 	llmStub := &capturingLLM{}
 	h := newHarnessWithTools(llmStub, tools)
 
-	c := chat.New()
+	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
 	h.handleData(context.Background(), c, "test message")
 
 	msgs := c.Messages()
@@ -179,7 +181,7 @@ func TestHarnessHandleData_AssistantMessageRole(t *testing.T) {
 	llmStub := &capturingLLM{}
 	h := newHarnessWithTools(llmStub, tools)
 
-	c := chat.New()
+	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
 	h.handleData(context.Background(), c, "test message")
 
 	msgs := c.Messages()
@@ -191,7 +193,7 @@ func TestHarnessHandleData_AssistantMessageContent(t *testing.T) {
 	llmStub := &capturingLLM{}
 	h := newHarnessWithTools(llmStub, tools)
 
-	c := chat.New()
+	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
 	h.handleData(context.Background(), c, "test message")
 
 	msgs := c.Messages()
@@ -218,7 +220,7 @@ func TestHarnessHandleQuit_ShouldQuit(t *testing.T) {
 
 func TestHarnessHandleHelp_NoQuit(t *testing.T) {
 	h := newHarnessWithStub(nil)
-	c := chat.New()
+	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
 
 	result, err := h.handleHelp(context.Background(), c, "")
 
@@ -228,7 +230,7 @@ func TestHarnessHandleHelp_NoQuit(t *testing.T) {
 
 func TestHarnessHandleModel_NoQuit(t *testing.T) {
 	h := newHarnessWithStub(nil)
-	c := chat.New()
+	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
 
 	result, err := h.handleModel(context.Background(), c, "")
 
@@ -238,7 +240,7 @@ func TestHarnessHandleModel_NoQuit(t *testing.T) {
 
 func TestHarnessHandleModel_WithModel_NoQuit(t *testing.T) {
 	h := newHarnessWithStub(nil)
-	c := chat.New()
+	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
 
 	result, err := h.handleModel(context.Background(), c, "gpt-4")
 
@@ -256,7 +258,7 @@ func TestHarnessHandleCtrlC_ShouldQuit(t *testing.T) {
 }
 
 func TestNewHarness_HandlersRegistered(t *testing.T) {
-	c := chat.New()
+	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
 	NewHarness(c, &stubLLM{}, nil)
 
 	result, err := c.ProcessInput(context.Background(), "/quit")
@@ -268,7 +270,7 @@ func TestNewHarness_HandlersRegistered(t *testing.T) {
 func TestHarnessHandleData_Error(t *testing.T) {
 	h := newHarnessWithTools(&errorLLM{}, nil)
 
-	c := chat.New()
+	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
 	err := h.handleData(context.Background(), c, "test message")
 
 	require.Equal(t, errTestLLM, err)

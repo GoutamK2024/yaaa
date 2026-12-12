@@ -26,6 +26,10 @@ type KeyCombo struct {
 type ControlHandler func(ctx context.Context, chat *Chat, args string) (ControlResult, error)
 type DataHandler func(ctx context.Context, chat *Chat, msg string) error
 
+type ViewRunner interface {
+	Run(ctx context.Context) error
+}
+
 type Chat struct {
 	messages    []Message
 	input       string
@@ -33,15 +37,15 @@ type Chat struct {
 	dataHandler DataHandler
 	controls    map[string]ControlHandler
 	keyCombos   map[KeyCombo]ControlHandler
-	viewFactory func(*Chat) *View
+	viewFactory func(*Chat) ViewRunner
 }
 
-func New() *Chat {
+func New(viewFactory func(*Chat) ViewRunner) *Chat {
 	return &Chat{
 		messages:    make([]Message, 0),
 		controls:    make(map[string]ControlHandler),
 		keyCombos:   make(map[KeyCombo]ControlHandler),
-		viewFactory: NewView,
+		viewFactory: viewFactory,
 	}
 }
 

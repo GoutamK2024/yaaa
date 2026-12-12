@@ -19,7 +19,7 @@ func (e *testError) Error() string {
 }
 
 func newChat() *Chat {
-	return New()
+	return New(func(c *Chat) ViewRunner { return NewView(c) })
 }
 
 func TestNew_NotNil(t *testing.T) {
@@ -285,7 +285,7 @@ func TestNew_ViewFactoryNotNil(t *testing.T) {
 
 func TestChat_Run_Success(t *testing.T) {
 	c := newChat()
-	c.viewFactory = func(chat *Chat) *View {
+	c.viewFactory = func(chat *Chat) ViewRunner {
 		v := NewView(chat)
 		v.newProgram = func(tea.Model) (tea.Model, error) { return nil, nil }
 		return v
@@ -296,7 +296,7 @@ func TestChat_Run_Success(t *testing.T) {
 
 func TestChat_Run_Error(t *testing.T) {
 	c := newChat()
-	c.viewFactory = func(chat *Chat) *View {
+	c.viewFactory = func(chat *Chat) ViewRunner {
 		v := NewView(chat)
 		v.newProgram = func(tea.Model) (tea.Model, error) { return nil, errTest }
 		return v

@@ -2,85 +2,62 @@ package harness
 
 import (
 	"context"
-	"fmt"
-	"os"
-	"strings"
 
+	"ai_agent/harness/chat"
 	"ai_agent/harness/llm"
-	"golang.org/x/term"
 )
 
-func Start(ctx context.Context, l llm.LLM) error {
-	oldState, err := term.MakeRaw(int(os.Stdin.Fd()))
-	if err != nil {
-		return fmt.Errorf("failed to set raw mode: %w", err)
-	}
-	defer term.Restore(int(os.Stdin.Fd()), oldState)
+type Harness struct {
+	adapter *chat.View
+}
 
-	fmt.Println("Chat started. Press Ctrl+C to exit.")
-	fmt.Println("Shift+Enter for new line, Enter to send.")
-	fmt.Println()
+func NewHarness(ctx context.Context, l llm.LLM) *Harness {
+	c := chat.New()
 
-	var input strings.Builder
-	for {
-		fmt.Print("> ")
-		input.Reset()
-
-		for {
-			b := make([]byte, 3)
-			n, err := os.Stdin.Read(b)
-			if err != nil {
-				return err
-			}
-			if n == 0 {
-				continue
-			}
-
-			if b[0] == 3 {
-				fmt.Println("\nGoodbye!")
-				return nil
-			}
-
-			if b[0] == '\r' || b[0] == '\n' {
-				if len(b) >= 2 && (b[1] == '\r' || b[1] == '\n') {
-					input.WriteByte('\n')
-					continue
-				}
-				fmt.Println()
-				break
-			}
-
-			if b[0] == 27 && n >= 3 && b[1] == 91 {
-				continue
-			}
-
-			input.Write(b[:n])
-			fmt.Print(string(b[:n]))
-		}
-
-		text := strings.TrimSpace(input.String())
-		if text == "" {
-			continue
-		}
-
+	c.RegisterData(func(msg string) error {
 		req := llm.Request{
 			Messages: []llm.Message{
-				llm.NewUserMessage(text),
+				llm.NewUserMessage(msg),
 			},
 		}
-
 		resp, err := l.NextMessage(ctx, req)
 		if err != nil {
-			fmt.Printf("Error: %v\n", err)
-			continue
+			return err
 		}
+		c.AddMessage("assistant", resp.Message)
+		return nil
+	})
 
-		if resp.Message != "" {
-			fmt.Printf("Assistant: %s\n", resp.Message)
+	c.RegisterControl("/exit", func(c *chat.Chat, args string) (chat.ControlResult, error) {
+		return chat.ControlResult{ShouldQuit: true}, nil
+	})
+	c.RegisterControl("/quit", func(c *chat.Chat, args string) (chat.ControlResult, error) {
+		return chat.ControlResult{ShouldQuit: true}, nil
+	})
+	c.RegisterControl("/help", func(c *chat.Chat, args string) (chat.ControlResult, error) {
+		c.AddMessage("system", "Commands: /exit, /quit, /help, /model [name]")
+		return chat.ControlResult{}, nil
+	})
+	c.RegisterControl("/model", func(c *chat.Chat, args string) (chat.ControlResult, error) {
+		if args == "" {
+			c.AddMessage("system", "Usage: /model <name>")
+		} else {
+			c.AddMessage("system", "Model changed to: "+args)
 		}
-		for _, tc := range resp.ToolCalls {
-			fmt.Printf("Tool call: %s\n", tc.Name)
-		}
-		fmt.Println()
-	}
+		return chat.ControlResult{}, nil
+	})
+
+	c.RegisterKeyCombo(chat.KeyCombo{Ctrl: true, Key: 'c'}, func(c *chat.Chat, args string) (chat.ControlResult, error) {
+		return chat.ControlResult{ShouldQuit: true}, nil
+	})
+
+	return &Harness{adapter: c.NewView()}
+}
+
+func (h *Harness) Start() error {
+	return h.adapter.Run()
+}
+
+func Start(ctx context.Context, l llm.LLM) error {
+	return NewHarness(ctx, l).Start()
 }

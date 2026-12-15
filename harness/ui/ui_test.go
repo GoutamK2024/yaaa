@@ -147,6 +147,21 @@ func TestEventQueue_RequestSelectionContextCanceled(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 }
 
+func TestEventQueue_NewEventQueueCapacityZero(t *testing.T) {
+	q := NewEventQueue(0)
+	require.NotNil(t, q)
+	require.Equal(t, 1, cap(q.events))
+}
+
+func TestEventQueue_RequestSelectionQueueClosed(t *testing.T) {
+	q := NewEventQueue(2)
+	q.Close()
+
+	_, ok, err := q.requestSelection(context.Background(), "Pick", []string{"a"}, 0)
+	require.False(t, ok)
+	require.ErrorIs(t, err, context.Canceled)
+}
+
 func TestSelectionDialog_OpenEmptyOptions(t *testing.T) {
 	d := newSelectionDialog()
 	require.False(t, d.Open("Test", nil, 0))
@@ -668,4 +683,254 @@ func TestRootModel_SelectCancellation(t *testing.T) {
 
 	require.False(t, <-resultCh)
 	require.False(t, root.modal.Active())
+}
+
+func TestPromptInput_Clear(t *testing.T) {
+	p := newPromptInput()
+	p.Resize(80, promptHeight)
+	p.textarea.SetValue("hello")
+
+	p.Clear()
+	require.Empty(t, p.Value())
+}
+
+func TestPromptInput_Render(t *testing.T) {
+	p := newPromptInput()
+	p.Resize(80, promptHeight)
+	p.textarea.SetValue("draft")
+
+	rendered := p.Render(false)
+	require.Contains(t, rendered, "draft")
+
+	renderedBusy := p.Render(true)
+	require.Contains(t, renderedBusy, "draft")
+	require.Contains(t, renderedBusy, "thinking")
+}
+
+func TestEventQueue_waitForEventClosed(t *testing.T) {
+	q := NewEventQueue(2)
+	q.Close()
+
+	root, _ := newTestRoot(nil)
+	root.queue = q
+
+	cmd := root.waitForEvent()
+	msg := cmd()
+	require.IsType(t, eventsClosedMsg{}, msg)
+}
+
+func TestRootModel_OpenSelectionEmptyOptions(t *testing.T) {
+	root, queue := newTestRoot(nil)
+	resizeRoot(root, 80, 24)
+	defer queue.Close()
+
+	req := &selectionRequest{
+		title:   "Pick",
+		options: []string{},
+		reply:   make(chan selectionReply, 1),
+	}
+	updateRoot(root, eventMsg{ev: event{selectReq: req}})
+
+	require.False(t, root.modal.Active())
+	rep := <-req.reply
+	require.False(t, rep.ok)
+}
+
+func TestRootModel_ReplySelectionNoPending(t *testing.T) {
+	root, queue := newTestRoot(nil)
+	defer queue.Close()
+
+	root.replySelection(selectionReply{choice: "x", ok: true})
+}
+
+func TestSelectionDialog_Confirm(t *testing.T) {
+	d := newSelectionDialog()
+	d.Open("Test", []string{"a", "b", "c"}, 1)
+
+	choice, ok := d.Confirm()
+	require.True(t, ok)
+	require.Equal(t, "b", choice)
+	require.False(t, d.Active())
+}
+
+func TestSelectionDialog_MoveEdgeCases(t *testing.T) {
+	d := newSelectionDialog()
+	d.Open("Test", []string{"a"}, 0)
+
+	d.Move(-1)
+	require.Equal(t, 0, d.index)
+
+	d.Move(5)
+	require.Equal(t, 0, d.index)
+}
+
+func TestSelectionDialog_RenderFull(t *testing.T) {
+	d := newSelectionDialog()
+	d.Open("Pick", []string{"a", "b", "c"}, 1)
+
+	rendered := d.Render(80, 24)
+	require.Contains(t, rendered, "Pick")
+	require.Contains(t, rendered, "a")
+	require.Contains(t, rendered, "b")
+	require.Contains(t, rendered, "c")
+}
+
+func TestRootModel_LayoutEdgeCases(t *testing.T) {
+	root, queue := newTestRoot(nil)
+	defer queue.Close()
+
+	resizeRoot(root, 0, 0)
+	require.Equal(t, 0, root.width)
+	require.Equal(t, 0, root.height)
+
+	resizeRoot(root, 80, 24)
+	require.Equal(t, 80, root.width)
+	require.Equal(t, 24, root.height)
+
+	resizeRoot(root, 10, 10)
+	require.Equal(t, 10, root.width)
+	require.Equal(t, 10, root.height)
+}
+
+func TestTranscript_ResizeEdgeCases(t *testing.T) {
+	tr := newTranscript()
+	tr.Resize(0, 0)
+	require.Equal(t, "", tr.Render())
+
+	tr.Resize(80, 10)
+	require.NotEmpty(t, tr.Render())
+}
+
+func TestPromptInput_ResizeEdgeCases(t *testing.T) {
+	p := newPromptInput()
+	p.Resize(0, 0)
+	require.Equal(t, "", p.Render(false))
+
+	p.Resize(80, 10)
+	require.NotEmpty(t, p.Render(false))
+}
+
+func TestRootModel_HandleModalKey_CtrlC(t *testing.T) {
+	root, queue := newTestRoot(nil)
+	defer queue.Close()
+	resizeRoot(root, 80, 24)
+
+	req := &selectionRequest{
+		title:   "Pick",
+		options: []string{"a", "b"},
+		reply:   make(chan selectionReply, 1),
+	}
+	updateRoot(root, eventMsg{ev: event{selectReq: req}})
+	require.True(t, root.modal.Active())
+
+	updateRoot(root, tea.KeyPressMsg(tea.Key{Code: 'c', Mod: tea.ModCtrl}))
+	require.False(t, root.modal.Active())
+}
+
+func TestRootModel_HandleNormalKey_Various(t *testing.T) {
+	root, queue := newTestRoot(nil)
+	defer queue.Close()
+	resizeRoot(root, 40, 10)
+	addNumberedMessages(root, 5)
+
+	updateRoot(root, keyMsg(tea.KeyHome))
+	require.Equal(t, 0, root.transcript.viewport.YOffset())
+
+	updateRoot(root, keyMsg(tea.KeyEnd))
+	require.Greater(t, root.transcript.viewport.YOffset(), 0)
+
+	updateRoot(root, keyMsg(tea.KeyUp))
+	updateRoot(root, keyMsg(tea.KeyDown))
+}
+
+func TestEventQueue_RequestSelectionError(t *testing.T) {
+	q := NewEventQueue(2)
+	q.Close()
+
+	_, ok, err := q.requestSelection(context.Background(), "title", []string{"a"}, 0)
+	require.False(t, ok)
+	require.Error(t, err)
+}
+
+func TestSelectionDialog_MoveInactive(t *testing.T) {
+	d := newSelectionDialog()
+	d.Move(5)
+	require.Equal(t, 0, d.index)
+
+	d.Open("Test", []string{"a"}, 0)
+	d.Close()
+	d.Move(5)
+	require.Equal(t, 0, d.index)
+}
+
+func TestSelectionDialog_ConfirmInactive(t *testing.T) {
+	d := newSelectionDialog()
+	choice, ok := d.Confirm()
+	require.False(t, ok)
+	require.Empty(t, choice)
+
+	d.Open("Test", []string{"a"}, 0)
+	d.Close()
+	choice, ok = d.Confirm()
+	require.False(t, ok)
+	require.Empty(t, choice)
+}
+
+func TestSelectionDialog_RenderInactive(t *testing.T) {
+	d := newSelectionDialog()
+	require.Equal(t, "", d.Render(80, 24))
+
+	d.Open("Test", []string{"a"}, 0)
+	d.Close()
+	require.Equal(t, "", d.Render(80, 24))
+}
+
+func TestSelectionDialog_RenderZeroSize(t *testing.T) {
+	d := newSelectionDialog()
+	d.Open("Test", []string{"a", "b"}, 0)
+	rendered := d.Render(0, 0)
+	require.Contains(t, rendered, "Test")
+	require.Contains(t, rendered, "a")
+}
+
+func TestRootModel_LayoutSmallHeight(t *testing.T) {
+	root, queue := newTestRoot(nil)
+	defer queue.Close()
+
+	resizeRoot(root, 80, 7)
+	require.Equal(t, 1, root.transcript.viewport.Height())
+}
+
+func TestRootModel_Update_MouseMsgModalActive(t *testing.T) {
+	root, queue := newTestRoot(nil)
+	defer queue.Close()
+	resizeRoot(root, 80, 24)
+
+	req := &selectionRequest{
+		title:   "Pick",
+		options: []string{"a", "b"},
+		reply:   make(chan selectionReply, 1),
+	}
+	updateRoot(root, eventMsg{ev: event{selectReq: req}})
+	require.True(t, root.modal.Active())
+
+	updateRoot(root, tea.MouseWheelMsg{Button: tea.MouseWheelUp})
+	require.True(t, root.modal.Active())
+}
+
+func TestRootModel_Update_EventMsgQuitting(t *testing.T) {
+	root, queue := newTestRoot(nil)
+	defer queue.Close()
+	resizeRoot(root, 80, 24)
+
+	root.quitting = true
+	_, cmd := root.Update(eventMsg{ev: event{message: &chat.Message{Role: "user", Content: "test"}}})
+	require.Nil(t, cmd)
+}
+
+func TestRootModel_Update_EventsClosedMsg(t *testing.T) {
+	root, queue := newTestRoot(nil)
+	defer queue.Close()
+
+	root.Update(eventsClosedMsg{})
 }

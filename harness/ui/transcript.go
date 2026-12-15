@@ -86,6 +86,14 @@ func (t *transcript) PageDown() {
 	t.viewport.PageDown()
 }
 
+func (t *transcript) GotoTop() {
+	t.viewport.GotoTop()
+}
+
+func (t *transcript) GotoBottom() {
+	t.viewport.GotoBottom()
+}
+
 func (t *transcript) HandleMouse(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
 	t.viewport, cmd = t.viewport.Update(msg)

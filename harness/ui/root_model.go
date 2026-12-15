@@ -159,11 +159,12 @@ func (r *RootModel) handleEvent(ev event) tea.Cmd {
 }
 
 func (r *RootModel) openSelection(req *selectionRequest) {
+	r.pendingSelect = req
 	if !r.modal.Open(req.title, req.options, req.current) {
 		r.replySelection(selectionReply{ok: false})
+		r.pendingSelect = nil
 		return
 	}
-	r.pendingSelect = req
 }
 
 func (r *RootModel) replySelection(rep selectionReply) {
@@ -211,6 +212,12 @@ func (r *RootModel) handleNormalKey(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case tea.KeyPgDown, tea.KeyKpPgDown:
 		r.transcript.PageDown()
+		return nil
+	case tea.KeyHome:
+		r.transcript.GotoTop()
+		return nil
+	case tea.KeyEnd:
+		r.transcript.GotoBottom()
 		return nil
 	}
 	if key.Code == tea.KeyEnter && key.Mod&tea.ModShift == 0 && r.busy {

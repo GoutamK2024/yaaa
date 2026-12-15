@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 func newView(c *Chat) *View {
@@ -48,7 +49,7 @@ func TestView_Update_WindowSizeMsg_First(t *testing.T) {
 	require.Nil(t, cmd)
 	require.True(t, v.ready)
 	require.Equal(t, 80, v.viewport.Width())
-	require.Equal(t, 21, v.viewport.Height())
+	require.Equal(t, 24, v.viewport.Height()+lipgloss.Height(v.renderInput()))
 }
 
 func TestView_Update_WindowSizeMsg_Repeated(t *testing.T) {
@@ -64,7 +65,7 @@ func TestView_Update_WindowSizeMsg_Repeated(t *testing.T) {
 	require.Equal(t, v, model)
 	require.Nil(t, cmd)
 	require.Equal(t, 100, v.viewport.Width())
-	require.Equal(t, 27, v.viewport.Height())
+	require.Equal(t, 30, v.viewport.Height()+lipgloss.Height(v.renderInput()))
 }
 
 func TestView_Update_KeyUp(t *testing.T) {
@@ -144,6 +145,18 @@ func TestView_Update_KeyEnterShift(t *testing.T) {
 	require.Equal(t, v, model)
 	require.Nil(t, cmd)
 	require.Equal(t, "hello\n", v.chat.Input())
+}
+
+func TestView_Update_KeyEnterShift_ResizesViewport(t *testing.T) {
+	c := newChat()
+	v := viewReady(t, c)
+	v.chat.SetInput("hello")
+	before := v.viewport.Height()
+
+	v.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter, Mod: tea.ModShift}))
+
+	require.Equal(t, before-1, v.viewport.Height())
+	require.Equal(t, 24, v.viewport.Height()+lipgloss.Height(v.renderInput()))
 }
 
 func TestView_Update_KeyEnter_Empty(t *testing.T) {

@@ -19,6 +19,8 @@ type View struct {
 	toast      string
 	ready      bool
 	atBottom   bool
+	width      int
+	height     int
 	ctx        context.Context
 	newProgram func(tea.Model) (tea.Model, error)
 }
@@ -54,9 +56,9 @@ func (v *View) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			v.viewport.MouseWheelEnabled = true
 			v.ready = true
 		}
-		v.viewport.SetWidth(msg.Width)
-		v.viewport.SetHeight(msg.Height - 3)
-		v.updateViewport()
+		v.width = msg.Width
+		v.height = msg.Height
+		v.syncLayout()
 		return v, nil
 
 	case tea.KeyPressMsg:
@@ -91,6 +93,7 @@ func (v *View) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		if key.Code == tea.KeyEnter && key.Mod&tea.ModShift != 0 {
 			v.chat.AppendInput("\n")
+			v.syncLayout()
 			return v, nil
 		}
 
@@ -98,6 +101,7 @@ func (v *View) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			input := strings.TrimSpace(v.chat.Input())
 			if input != "" {
 				v.chat.ClearInput()
+				v.syncLayout()
 				result, err := v.chat.ProcessInput(v.ctx, input)
 				if err != nil {
 					v.chat.SetError(err)
@@ -105,16 +109,15 @@ func (v *View) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if result.ShouldQuit {
 					return v, tea.Quit
 				}
-				// Force viewport update after message is added
-				v.updateViewport()
-				v.viewport.GotoBottom()
 				v.atBottom = true
+				v.syncLayout()
 			}
 			return v, nil
 		}
 
 		if key.Code == tea.KeyBackspace {
 			v.chat.Backspace()
+			v.syncLayout()
 			return v, nil
 		}
 
@@ -128,6 +131,7 @@ func (v *View) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		if key.Text != "" {
 			v.chat.AppendInput(key.Text)
+			v.syncLayout()
 			return v, nil
 		}
 
@@ -145,6 +149,24 @@ func (v *View) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (v *View) checkAtBottom() {
 	v.atBottom = v.viewport.AtBottom()
+}
+
+func (v *View) renderInput() string {
+	s := v.inputStyle
+	if v.width > 0 {
+		s = s.Width(v.width)
+	}
+	return s.Render("> " + v.chat.Input())
+}
+
+func (v *View) syncLayout() {
+	if !v.ready || v.height == 0 {
+		return
+	}
+	input := v.renderInput()
+	v.viewport.SetWidth(v.width)
+	v.viewport.SetHeight(max(1, v.height-lipgloss.Height(input)))
+	v.updateViewport()
 }
 
 func (v *View) updateViewport() {
@@ -178,17 +200,8 @@ func (v *View) View() tea.View {
 
 	var b strings.Builder
 	b.WriteString(v.viewport.View())
-
 	b.WriteString("\n")
-
-	inputStyle := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("8")).
-		Padding(0, 1).
-		Width(v.viewport.Width())
-
-	inputContent := "> " + v.chat.Input()
-	b.WriteString(inputStyle.Render(inputContent))
+	b.WriteString(v.renderInput())
 
 	view := tea.NewView(b.String())
 	view.MouseMode = tea.MouseModeCellMotion

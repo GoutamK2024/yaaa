@@ -726,3 +726,138 @@ func systemMessageRequest(systemMsg string, userMsg ...string) llm.Request {
 		Messages: msgs,
 	}
 }
+
+func modelsListResponseWithReasoning(modelID string, contextLength int, efforts []string, defaultEffort string, canDisable bool) modelsResponse {
+	r := modelsResponse{Data: []modelObject{{ID: modelID, ContextLength: contextLength}}}
+	if len(efforts) > 0 || canDisable {
+		r.Data[0].Reasoning = &modelReasoning{
+			Efforts:       efforts,
+			DefaultEffort: defaultEffort,
+			CanDisable:    canDisable,
+		}
+	}
+	return r
+}
+
+func TestClient_ReasoningOptions_Success(t *testing.T) {
+	url := modelsServer(t, http.StatusOK, modelsListResponseWithReasoning("sarvam-105b", 128000, []string{"low", "medium", "high"}, "medium", true), nil)
+
+	client := New("test-key", WithBaseURL(url))
+	opts, err := client.ReasoningOptions(context.Background())
+
+	require.NoError(t, err)
+	require.Len(t, opts.Efforts, 4)
+	require.Equal(t, llm.ReasoningEffort("low"), opts.Efforts[0])
+	require.Equal(t, llm.ReasoningEffort("medium"), opts.Efforts[1])
+	require.Equal(t, llm.ReasoningEffort("high"), opts.Efforts[2])
+	require.Equal(t, llm.ReasoningEffortOff, opts.Efforts[3])
+	require.Equal(t, llm.ReasoningEffort("medium"), opts.Default)
+}
+
+func TestClient_ReasoningOptions_NoReasoning(t *testing.T) {
+	url := modelsServer(t, http.StatusOK, modelsListResponse("sarvam-105b", 128000), nil)
+
+	client := New("test-key", WithBaseURL(url))
+	opts, err := client.ReasoningOptions(context.Background())
+
+	require.NoError(t, err)
+	require.Empty(t, opts.Efforts)
+	require.Equal(t, llm.ReasoningEffort(""), opts.Default)
+}
+
+func TestClient_ReasoningOptions_NoDisable(t *testing.T) {
+	url := modelsServer(t, http.StatusOK, modelsListResponseWithReasoning("sarvam-105b", 128000, []string{"low", "medium", "high"}, "medium", false), nil)
+
+	client := New("test-key", WithBaseURL(url))
+	opts, err := client.ReasoningOptions(context.Background())
+
+	require.NoError(t, err)
+	require.Len(t, opts.Efforts, 3)
+	require.Equal(t, llm.ReasoningEffort("low"), opts.Efforts[0])
+	require.Equal(t, llm.ReasoningEffort("medium"), opts.Efforts[1])
+	require.Equal(t, llm.ReasoningEffort("high"), opts.Efforts[2])
+	require.NotContains(t, opts.Efforts, llm.ReasoningEffortOff)
+	require.Equal(t, llm.ReasoningEffort("medium"), opts.Default)
+}
+
+func TestClient_ReasoningOptions_ModelNotFound(t *testing.T) {
+	url := modelsServer(t, http.StatusOK, modelsListResponseWithReasoning("other-model", 32000, []string{"low"}, "low", true), nil)
+
+	client := New("test-key", WithBaseURL(url))
+	_, err := client.ReasoningOptions(context.Background())
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "model not found")
+}
+
+func TestClient_ReasoningOptions_Non2xx(t *testing.T) {
+	url := modelsServer(t, http.StatusUnauthorized, map[string]any{"error": "unauthorized"}, nil)
+
+	client := New("test-key", WithBaseURL(url))
+	_, err := client.ReasoningOptions(context.Background())
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "HTTP 401")
+}
+
+func TestClient_ReasoningOptions_BadJSON(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("not-json"))
+	}))
+	t.Cleanup(srv.Close)
+
+	client := New("test-key", WithBaseURL(srv.URL))
+	_, err := client.ReasoningOptions(context.Background())
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "decode response")
+}
+
+func TestClient_NextMessage_SendsReasoningEffort(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello!"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Equal(t, "high", req.ReasoningEffort)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	req := llm.Request{
+		Messages:        []llm.Message{llm.NewUserMessage("hello")},
+		ReasoningEffort: llm.ReasoningEffort("high"),
+	}
+	_, _ = client.NextMessage(context.Background(), req)
+}
+
+func TestClient_NextMessage_OmitsReasoningEffortWhenEmpty(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello!"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Equal(t, "", req.ReasoningEffort)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	req := llm.Request{
+		Messages:        []llm.Message{llm.NewUserMessage("hello")},
+		ReasoningEffort: "",
+	}
+	_, _ = client.NextMessage(context.Background(), req)
+}
+
+func TestClient_NextMessage_OmitsReasoningEffortWhenOff(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello!"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Equal(t, "", req.ReasoningEffort)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	req := llm.Request{
+		Messages:        []llm.Message{llm.NewUserMessage("hello")},
+		ReasoningEffort: llm.ReasoningEffortOff,
+	}
+	_, _ = client.NextMessage(context.Background(), req)
+}

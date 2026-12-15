@@ -10,17 +10,36 @@ import (
 
 const maxToolResultDisplay = 2000
 
-type Harness struct {
-	llm      llm.LLM
-	registry *toolspkg.Registry
-	memory   *Memory
+type Selector interface {
+	Select(ctx context.Context, title string, options []string, current int) (choice string, ok bool, err error)
 }
 
-func NewHarness(c *chat.Chat, l llm.LLM, registry *toolspkg.Registry) *Harness {
+type Runner interface {
+	Run(ctx context.Context) error
+}
+
+type Harness struct {
+	llm      *llm.Client
+	registry *toolspkg.Registry
+	memory   *Memory
+	chat     *chat.Chat
+	selector Selector
+	runner   Runner
+}
+
+func NewHarness(ctx context.Context, c *chat.Chat, selector Selector, runner Runner, p llm.Provider, registry *toolspkg.Registry) (*Harness, error) {
+	client, err := llm.NewClient(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+
 	h := &Harness{
-		llm:      l,
+		llm:      client,
 		registry: registry,
 		memory:   &Memory{},
+		chat:     c,
+		selector: selector,
+		runner:   runner,
 	}
 
 	c.RegisterData(h.handleData)
@@ -28,9 +47,13 @@ func NewHarness(c *chat.Chat, l llm.LLM, registry *toolspkg.Registry) *Harness {
 	c.RegisterControl("/quit", h.handleQuit)
 	c.RegisterControl("/help", h.handleHelp)
 	c.RegisterControl("/model", h.handleModel)
-	c.RegisterKeyCombo(chat.KeyCombo{Ctrl: true, Key: 'c'}, h.handleCtrlC)
+	c.RegisterControl("/variants", h.handleVariants)
 
-	return h
+	return h, nil
+}
+
+func (h *Harness) Run(ctx context.Context) error {
+	return h.runner.Run(ctx)
 }
 
 func (h *Harness) handleData(ctx context.Context, c *chat.Chat, msg string) error {
@@ -38,13 +61,8 @@ func (h *Harness) handleData(ctx context.Context, c *chat.Chat, msg string) erro
 
 	h.memory.AppendUserMessage(msg)
 
-	req := llm.Request{
-		Messages: h.memory.AllMessages(),
-		Tools:    toolDescriptors,
-	}
-
 	for {
-		resp, err := h.llm.NextMessage(ctx, req)
+		resp, err := h.llm.NextMessage(ctx, h.memory.AllMessages(), toolDescriptors)
 		if err != nil {
 			h.memory.Pop()
 			return err
@@ -82,11 +100,6 @@ func (h *Harness) handleData(ctx context.Context, c *chat.Chat, msg string) erro
 			h.memory.AppendToolMessage(result.Content, tc.CallID)
 			c.AddMessage("tool-result", tc.Name+": "+truncateForDisplay(result.Content))
 		}
-
-		req = llm.Request{
-			Messages: h.memory.AllMessages(),
-			Tools:    toolDescriptors,
-		}
 	}
 }
 
@@ -106,7 +119,7 @@ func (h *Harness) handleQuit(ctx context.Context, c *chat.Chat, args string) (ch
 }
 
 func (h *Harness) handleHelp(ctx context.Context, c *chat.Chat, args string) (chat.ControlResult, error) {
-	c.AddMessage("system", "Commands: /exit, /quit, /help, /model [name]")
+	c.AddMessage("system", "Commands: /exit, /quit, /help, /model [name], /variants [effort|off]")
 	return chat.ControlResult{}, nil
 }
 
@@ -119,6 +132,59 @@ func (h *Harness) handleModel(ctx context.Context, c *chat.Chat, args string) (c
 	return chat.ControlResult{}, nil
 }
 
-func (h *Harness) handleCtrlC(ctx context.Context, c *chat.Chat, args string) (chat.ControlResult, error) {
-	return chat.ControlResult{ShouldQuit: true}, nil
+func (h *Harness) handleVariants(ctx context.Context, c *chat.Chat, args string) (chat.ControlResult, error) {
+	opts, err := h.llm.Options()
+	if err != nil {
+		c.AddMessage("system", err.Error())
+		return chat.ControlResult{}, nil
+	}
+
+	options := make([]string, len(opts.Efforts))
+	for i, e := range opts.Efforts {
+		options[i] = string(e)
+	}
+
+	preselect := 0
+	current := h.llm.Effort()
+	if current != "" {
+		for i, e := range opts.Efforts {
+			if e == current {
+				preselect = i
+				break
+			}
+		}
+	} else if opts.Default != "" {
+		for i, e := range opts.Efforts {
+			if e == opts.Default {
+				preselect = i
+				break
+			}
+		}
+	}
+
+	if h.selector == nil {
+		c.AddMessage("system", "Selection UI unavailable")
+		return chat.ControlResult{}, nil
+	}
+	choice, ok, err := h.selector.Select(ctx, "Select reasoning effort", options, preselect)
+	if err != nil {
+		c.AddMessage("system", err.Error())
+		return chat.ControlResult{}, nil
+	}
+	if !ok {
+		return chat.ControlResult{}, nil
+	}
+	for _, e := range opts.Efforts {
+		if string(e) == choice {
+			h.llm.SetEffort(e)
+			if e == llm.ReasoningEffortOff {
+				c.AddMessage("system", "Reasoning disabled")
+			} else {
+				c.AddMessage("system", "Reasoning effort set to: "+string(e))
+			}
+			break
+		}
+	}
+
+	return chat.ControlResult{}, nil
 }

@@ -13,9 +13,16 @@ type Message interface {
 	Content() string
 }
 
+type ReasoningEffort string
+
+const (
+	ReasoningEffortOff ReasoningEffort = "off"
+)
+
 type Request struct {
-	Messages []Message
-	Tools    []toolpkg.Descriptor
+	Messages        []Message
+	Tools           []toolpkg.Descriptor
+	ReasoningEffort ReasoningEffort
 }
 
 type ToolCall struct {
@@ -36,7 +43,13 @@ type Response struct {
 	Usage     Usage
 }
 
-type LLM interface {
+type ReasoningOptions struct {
+	Efforts []ReasoningEffort
+	Default ReasoningEffort
+}
+
+type Provider interface {
 	NextMessage(ctx context.Context, request Request) (response Response, err error)
 	ContextWindow(ctx context.Context) (int, error)
+	ReasoningOptions(ctx context.Context) (ReasoningOptions, error)
 }

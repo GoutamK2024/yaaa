@@ -13,6 +13,7 @@ import (
 	"ai_agent/harness/chat"
 	"ai_agent/harness/llm"
 	toolspkg "ai_agent/harness/tools"
+	"ai_agent/harness/ui"
 	"ai_agent/llm/sarvam"
 	"ai_agent/tool"
 )
@@ -27,15 +28,22 @@ func main() {
 
 	llmClient := createLLM()
 
-	c := chat.New(createViewFactory)
-	harness.NewHarness(c, llmClient, registry)
-	if err := c.Run(ctx); err != nil {
+	queue := ui.NewEventQueue(64)
+	c := chat.New(queue.Emit)
+	rootModel := ui.NewRootModel(queue, c.ProcessInput)
+
+	h, err := harness.NewHarness(ctx, c, rootModel, rootModel, llmClient, registry)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error initializing harness: %v\n", err)
+		os.Exit(1)
+	}
+	if err := h.Run(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func createLLM() llm.LLM {
+func createLLM() llm.Provider {
 	_ = godotenv.Load()
 
 	apiKey := os.Getenv("SARVAM_API_KEY")
@@ -63,8 +71,4 @@ func setupSignalHandler(cancel context.CancelFunc) {
 		<-sigCh
 		cancel()
 	}()
-}
-
-func createViewFactory(c *chat.Chat) chat.ViewRunner {
-	return chat.NewView(c)
 }

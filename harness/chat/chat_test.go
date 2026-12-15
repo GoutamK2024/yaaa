@@ -6,8 +6,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-
-	tea "charm.land/bubbletea/v2"
 )
 
 var errTest = &testError{}
@@ -19,7 +17,7 @@ func (e *testError) Error() string {
 }
 
 func newChat() *Chat {
-	return New(func(c *Chat) ViewRunner { return NewView(c) })
+	return New(nil)
 }
 
 func TestNew_NotNil(t *testing.T) {
@@ -37,11 +35,6 @@ func TestNew_ControlsNotNil(t *testing.T) {
 	require.NotNil(t, c.controls)
 }
 
-func TestNew_KeyCombosNotNil(t *testing.T) {
-	c := newChat()
-	require.NotNil(t, c.keyCombos)
-}
-
 func TestAddMessage(t *testing.T) {
 	c := newChat()
 	before := time.Now()
@@ -53,6 +46,58 @@ func TestAddMessage(t *testing.T) {
 	require.Equal(t, "user", msg.Role)
 	require.Equal(t, "hello", msg.Content)
 	require.True(t, !msg.Timestamp.Before(before) && !msg.Timestamp.After(after))
+}
+
+func TestEmitter_FiresOnAddMessage(t *testing.T) {
+	var got []Message
+	c := New(func(m Message) {
+		got = append(got, m)
+	})
+
+	c.AddMessage("user", "hello")
+
+	require.Len(t, got, 1)
+	require.Equal(t, "user", got[0].Role)
+	require.Equal(t, "hello", got[0].Content)
+}
+
+func TestEmitter_FiresOnProcessInput(t *testing.T) {
+	var got []Message
+	c := New(func(m Message) {
+		got = append(got, m)
+	})
+
+	_, err := c.ProcessInput(context.Background(), "hello")
+
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	require.Equal(t, "user", got[0].Role)
+}
+
+func TestEmitter_OrderPreserved(t *testing.T) {
+	var got []string
+	c := New(func(m Message) {
+		got = append(got, m.Role+":"+m.Content)
+	})
+
+	c.AddMessage("user", "one")
+	c.AddMessage("assistant", "two")
+	c.AddMessage("system", "three")
+
+	require.Equal(t, []string{"user:one", "assistant:two", "system:three"}, got)
+}
+
+func TestEmitter_NotAffectedByLaterMessages(t *testing.T) {
+	var got []Message
+	c := New(func(m Message) {
+		got = append(got, m)
+	})
+
+	c.AddMessage("user", "first")
+	c.AddMessage("assistant", "second")
+
+	require.Equal(t, "first", got[0].Content)
+	require.Equal(t, "second", got[1].Content)
 }
 
 func TestProcessInput_Empty(t *testing.T) {
@@ -194,15 +239,6 @@ func TestRegisterControl(t *testing.T) {
 	require.True(t, called)
 }
 
-func TestRegisterKeyCombo(t *testing.T) {
-	c := newChat()
-	c.RegisterKeyCombo(KeyCombo{Ctrl: true, Key: 'x'}, func(ctx context.Context, chat *Chat, args string) (ControlResult, error) {
-		return ControlResult{}, nil
-	})
-
-	require.Len(t, c.keyCombos, 1)
-}
-
 func TestMessages(t *testing.T) {
 	c := newChat()
 	c.AddMessage("user", "msg1")
@@ -212,95 +248,4 @@ func TestMessages(t *testing.T) {
 	require.Len(t, msgs, 2)
 	require.Equal(t, "user", msgs[0].Role)
 	require.Equal(t, "assistant", msgs[1].Role)
-}
-
-func TestInput_SetInput(t *testing.T) {
-	c := newChat()
-	c.SetInput("hello")
-
-	require.Equal(t, "hello", c.Input())
-}
-
-func TestInput_AppendInput(t *testing.T) {
-	c := newChat()
-	c.AppendInput("hel")
-	c.AppendInput("lo")
-
-	require.Equal(t, "hello", c.Input())
-}
-
-func TestInput_Backspace(t *testing.T) {
-	c := newChat()
-	c.SetInput("hello")
-	c.Backspace()
-
-	require.Equal(t, "hell", c.Input())
-	c.Backspace()
-	c.Backspace()
-	c.Backspace()
-	c.Backspace()
-	require.Empty(t, c.Input())
-}
-
-func TestInput_BackspaceEmpty(t *testing.T) {
-	c := newChat()
-	c.Backspace()
-
-	require.Empty(t, c.Input())
-}
-
-func TestInput_ClearInput(t *testing.T) {
-	c := newChat()
-	c.SetInput("hello")
-	c.ClearInput()
-
-	require.Empty(t, c.Input())
-}
-
-func TestError_InitiallyNil(t *testing.T) {
-	c := newChat()
-
-	require.Nil(t, c.Error())
-}
-
-func TestError_SetError(t *testing.T) {
-	c := newChat()
-	c.SetError(errTest)
-
-	require.Equal(t, errTest, c.Error())
-}
-
-func TestError_ClearError(t *testing.T) {
-	c := newChat()
-	c.SetError(errTest)
-	c.ClearError()
-
-	require.Nil(t, c.Error())
-}
-
-func TestNew_ViewFactoryNotNil(t *testing.T) {
-	c := newChat()
-	require.NotNil(t, c.viewFactory)
-}
-
-func TestChat_Run_Success(t *testing.T) {
-	c := newChat()
-	c.viewFactory = func(chat *Chat) ViewRunner {
-		v := NewView(chat)
-		v.newProgram = func(tea.Model) (tea.Model, error) { return nil, nil }
-		return v
-	}
-
-	require.NoError(t, c.Run(context.Background()))
-}
-
-func TestChat_Run_Error(t *testing.T) {
-	c := newChat()
-	c.viewFactory = func(chat *Chat) ViewRunner {
-		v := NewView(chat)
-		v.newProgram = func(tea.Model) (tea.Model, error) { return nil, errTest }
-		return v
-	}
-
-	require.Equal(t, errTest, c.Run(context.Background()))
 }

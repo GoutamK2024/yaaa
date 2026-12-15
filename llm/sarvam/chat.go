@@ -10,12 +10,13 @@ import (
 )
 
 type chatRequest struct {
-	Model       string        `json:"model"`
-	Messages    []chatMessage `json:"messages"`
-	Tools       []chatTool    `json:"tools,omitempty"`
-	ToolChoice  string        `json:"tool_choice,omitempty"`
-	MaxTokens   int           `json:"max_tokens,omitempty"`
-	Temperature float64       `json:"temperature,omitempty"`
+	Model           string        `json:"model"`
+	Messages        []chatMessage `json:"messages"`
+	Tools           []chatTool    `json:"tools,omitempty"`
+	ToolChoice      string        `json:"tool_choice,omitempty"`
+	MaxTokens       int           `json:"max_tokens,omitempty"`
+	Temperature     float64       `json:"temperature,omitempty"`
+	ReasoningEffort string        `json:"reasoning_effort,omitempty"`
 }
 
 type chatMessage struct {
@@ -122,12 +123,18 @@ func (c *Client) NextMessage(ctx context.Context, req llm.Request) (llm.Response
 		toolChoice = "auto"
 	}
 
+	reasoningEffort := ""
+	if req.ReasoningEffort != "" && req.ReasoningEffort != llm.ReasoningEffortOff {
+		reasoningEffort = string(req.ReasoningEffort)
+	}
+
 	requestBody := chatRequest{
-		Model:      c.model,
-		Messages:   messages,
-		Tools:      tools,
-		ToolChoice: toolChoice,
-		MaxTokens:  4096,
+		Model:           c.model,
+		Messages:        messages,
+		Tools:           tools,
+		ToolChoice:      toolChoice,
+		MaxTokens:       4096,
+		ReasoningEffort: reasoningEffort,
 	}
 
 	var chatResp chatResponse

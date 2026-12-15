@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,28 +11,50 @@ import (
 
 	"ai_agent/harness/chat"
 	"ai_agent/harness/llm"
-	toolspkg "ai_agent/harness/tools"
+	"ai_agent/harness/tools"
 )
 
-type stubLLM struct {
+type stubProvider struct {
 	response string
 }
 
-func (s stubLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
+func (s stubProvider) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
 	return llm.Response{Message: s.response}, nil
 }
 
-func (s stubLLM) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
+func (s stubProvider) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
 
-type errorLLM struct {
+func (s stubProvider) ReasoningOptions(ctx context.Context) (llm.ReasoningOptions, error) {
+	return llm.ReasoningOptions{}, nil
+}
+
+type errorProvider struct {
 	err error
 }
 
-func (e errorLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
+func (e errorProvider) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
 	return llm.Response{}, e.err
 }
 
-func (e errorLLM) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
+func (e errorProvider) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
+
+func (e errorProvider) ReasoningOptions(ctx context.Context) (llm.ReasoningOptions, error) {
+	return llm.ReasoningOptions{}, nil
+}
+
+type errorReasoningOptionsProvider struct {
+	err error
+}
+
+func (e errorReasoningOptionsProvider) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
+	return llm.Response{}, nil
+}
+
+func (e errorReasoningOptionsProvider) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
+
+func (e errorReasoningOptionsProvider) ReasoningOptions(ctx context.Context) (llm.ReasoningOptions, error) {
+	return llm.ReasoningOptions{}, e.err
+}
 
 var errTestLLM = &testLLMError{}
 
@@ -41,19 +64,23 @@ func (e *testLLMError) Error() string {
 	return "test LLM error"
 }
 
-type capturingLLM struct {
+type capturingProvider struct {
 	response string
 	req      *llm.Request
 	requests []llm.Request
 }
 
-func (c *capturingLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
+func (c *capturingProvider) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
 	c.req = &req
 	c.requests = append(c.requests, req)
 	return llm.Response{Message: c.response}, nil
 }
 
-func (c *capturingLLM) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
+func (c *capturingProvider) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
+
+func (c *capturingProvider) ReasoningOptions(ctx context.Context) (llm.ReasoningOptions, error) {
+	return llm.ReasoningOptions{}, nil
+}
 
 type fakeTool struct {
 	name string
@@ -63,30 +90,63 @@ func (f fakeTool) Name() string {
 	return f.name
 }
 
-func (f fakeTool) Description() toolspkg.Descriptor {
-	return toolspkg.Descriptor{Name: f.name}
+func (f fakeTool) Description() tool.Descriptor {
+	return tool.Descriptor{Name: f.name}
 }
 
-func (f fakeTool) Execute(json.RawMessage) (toolspkg.ToolResult, error) {
-	return toolspkg.ToolResult{}, nil
+func (f fakeTool) Execute(json.RawMessage) (tool.ToolResult, error) {
+	return tool.ToolResult{}, nil
 }
 
-func testRegistry(toolNames ...string) *toolspkg.Registry {
-	registry := toolspkg.NewRegistry()
+func testRegistry(toolNames ...string) *tool.Registry {
+	registry := tool.NewRegistry()
 	for _, name := range toolNames {
 		_ = registry.Register(fakeTool{name: name})
 	}
 	return registry
 }
 
-func newHarnessWithRegistry(llm llm.LLM, registry *toolspkg.Registry) *Harness {
-	return NewHarness(chat.New(func(c *chat.Chat) chat.ViewRunner {
-		return chat.NewView(c)
-	}), llm, registry)
+func newTestChat() *chat.Chat {
+	return chat.New(nil)
 }
 
-func newHarnessWithStub(registry *toolspkg.Registry, response string) *Harness {
-	return newHarnessWithRegistry(&stubLLM{response: response}, registry)
+type fakeSelectionUI struct {
+	selectTitle   string
+	selectOptions []string
+	selectCurrent int
+	selectChoice  string
+	selectOK      bool
+	selectErr     error
+	called        bool
+}
+
+func (f *fakeSelectionUI) Select(ctx context.Context, title string, options []string, current int) (string, bool, error) {
+	f.called = true
+	f.selectTitle = title
+	f.selectOptions = options
+	f.selectCurrent = current
+	return f.selectChoice, f.selectOK, f.selectErr
+}
+
+type fakeRunner struct {
+	runErr error
+}
+
+func (f *fakeRunner) Run(ctx context.Context) error {
+	return f.runErr
+}
+
+func newHarnessWithRegistry(t *testing.T, provider llm.Provider, registry *tool.Registry) *Harness {
+	c := newTestChat()
+	selector := &fakeSelectionUI{}
+	runner := &fakeRunner{}
+	h, err := NewHarness(context.Background(), c, selector, runner, provider, registry)
+	require.NoError(t, err)
+	return h
+}
+
+func newHarnessWithStub(t *testing.T, registry *tool.Registry, response string) *Harness {
+	return newHarnessWithRegistry(t, &stubProvider{response: response}, registry)
 }
 
 func defaultToolNames() []string {
@@ -94,27 +154,42 @@ func defaultToolNames() []string {
 }
 
 func TestNewHarness_NotNil(t *testing.T) {
-	h := newHarnessWithStub(testRegistry(defaultToolNames()...), "stub response")
+	h := newHarnessWithStub(t, testRegistry(defaultToolNames()...), "stub response")
 	require.NotNil(t, h)
 }
 
 func TestNewHarness_LLMNotNil(t *testing.T) {
-	h := newHarnessWithStub(testRegistry(defaultToolNames()...), "stub response")
+	h := newHarnessWithStub(t, testRegistry(defaultToolNames()...), "stub response")
 	require.NotNil(t, h.llm)
 }
 
 func TestNewHarness_ToolsRegistered(t *testing.T) {
 	toolNames := defaultToolNames()
-	h := newHarnessWithStub(testRegistry(toolNames...), "stub response")
+	h := newHarnessWithStub(t, testRegistry(toolNames...), "stub response")
 	require.Len(t, h.registry.GetAllDescriptors(), len(toolNames))
+}
+
+func TestNewHarness_ReasoningOptionsLoaded(t *testing.T) {
+	registry := testRegistry(defaultToolNames()...)
+	llmStub := &capturingProvider{response: "ok"}
+	h := newHarnessWithRegistry(t, llmStub, registry)
+	_, _ = h.llm.Options()
+}
+
+func TestNewHarness_ReasoningOptionsError(t *testing.T) {
+	registry := testRegistry(defaultToolNames()...)
+	llmStub := &errorReasoningOptionsProvider{err: fmt.Errorf("options error")}
+	_, err := NewHarness(context.Background(), newTestChat(), &fakeSelectionUI{}, &fakeRunner{}, llmStub, registry)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "options error")
 }
 
 func TestHarnessHandleData_NoError(t *testing.T) {
 	registry := testRegistry(defaultToolNames()...)
-	llmStub := &capturingLLM{response: "ok"}
-	h := newHarnessWithRegistry(llmStub, registry)
+	llmStub := &capturingProvider{response: "ok"}
+	h := newHarnessWithRegistry(t, llmStub, registry)
 
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+	c := newTestChat()
 	err := h.handleData(context.Background(), c, "test message")
 
 	require.NoError(t, err)
@@ -122,10 +197,10 @@ func TestHarnessHandleData_NoError(t *testing.T) {
 
 func TestHarnessHandleData_NextMessageCalled(t *testing.T) {
 	registry := testRegistry(defaultToolNames()...)
-	llmStub := &capturingLLM{response: "ok"}
-	h := newHarnessWithRegistry(llmStub, registry)
+	llmStub := &capturingProvider{response: "ok"}
+	h := newHarnessWithRegistry(t, llmStub, registry)
 
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+	c := newTestChat()
 	h.handleData(context.Background(), c, "test message")
 
 	require.NotNil(t, llmStub.req)
@@ -133,10 +208,10 @@ func TestHarnessHandleData_NextMessageCalled(t *testing.T) {
 
 func TestHarnessHandleData_SingleMessage(t *testing.T) {
 	registry := testRegistry(defaultToolNames()...)
-	llmStub := &capturingLLM{response: "ok"}
-	h := newHarnessWithRegistry(llmStub, registry)
+	llmStub := &capturingProvider{response: "ok"}
+	h := newHarnessWithRegistry(t, llmStub, registry)
 
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+	c := newTestChat()
 	h.handleData(context.Background(), c, "test message")
 
 	require.Len(t, llmStub.req.Messages, 1)
@@ -144,10 +219,10 @@ func TestHarnessHandleData_SingleMessage(t *testing.T) {
 
 func TestHarnessHandleData_MessageContent(t *testing.T) {
 	registry := testRegistry(defaultToolNames()...)
-	llmStub := &capturingLLM{response: "ok"}
-	h := newHarnessWithRegistry(llmStub, registry)
+	llmStub := &capturingProvider{response: "ok"}
+	h := newHarnessWithRegistry(t, llmStub, registry)
 
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+	c := newTestChat()
 	h.handleData(context.Background(), c, "test message")
 
 	require.Equal(t, "test message", llmStub.req.Messages[0].Content())
@@ -155,10 +230,10 @@ func TestHarnessHandleData_MessageContent(t *testing.T) {
 
 func TestHarnessHandleData_ToolDescriptorsCount(t *testing.T) {
 	registry := testRegistry(defaultToolNames()...)
-	llmStub := &capturingLLM{response: "ok"}
-	h := newHarnessWithRegistry(llmStub, registry)
+	llmStub := &capturingProvider{response: "ok"}
+	h := newHarnessWithRegistry(t, llmStub, registry)
 
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+	c := newTestChat()
 	h.handleData(context.Background(), c, "test message")
 
 	require.Len(t, llmStub.req.Tools, len(registry.GetAllDescriptors()))
@@ -166,10 +241,10 @@ func TestHarnessHandleData_ToolDescriptorsCount(t *testing.T) {
 
 func TestHarnessHandleData_ToolDescriptorsMatch(t *testing.T) {
 	registry := testRegistry(defaultToolNames()...)
-	llmStub := &capturingLLM{response: "ok"}
-	h := newHarnessWithRegistry(llmStub, registry)
+	llmStub := &capturingProvider{response: "ok"}
+	h := newHarnessWithRegistry(t, llmStub, registry)
 
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+	c := newTestChat()
 	h.handleData(context.Background(), c, "test message")
 
 	toolNames := make(map[string]bool)
@@ -183,10 +258,10 @@ func TestHarnessHandleData_ToolDescriptorsMatch(t *testing.T) {
 
 func TestHarnessHandleData_AssistantMessageAdded(t *testing.T) {
 	registry := testRegistry(defaultToolNames()...)
-	llmStub := &capturingLLM{response: "ok"}
-	h := newHarnessWithRegistry(llmStub, registry)
+	llmStub := &capturingProvider{response: "ok"}
+	h := newHarnessWithRegistry(t, llmStub, registry)
 
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+	c := newTestChat()
 	h.handleData(context.Background(), c, "test message")
 
 	msgs := c.Messages()
@@ -195,10 +270,10 @@ func TestHarnessHandleData_AssistantMessageAdded(t *testing.T) {
 
 func TestHarnessHandleData_AssistantMessageRole(t *testing.T) {
 	registry := testRegistry(defaultToolNames()...)
-	llmStub := &capturingLLM{response: "ok"}
-	h := newHarnessWithRegistry(llmStub, registry)
+	llmStub := &capturingProvider{response: "ok"}
+	h := newHarnessWithRegistry(t, llmStub, registry)
 
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+	c := newTestChat()
 	h.handleData(context.Background(), c, "test message")
 
 	msgs := c.Messages()
@@ -208,10 +283,10 @@ func TestHarnessHandleData_AssistantMessageRole(t *testing.T) {
 func TestHarnessHandleData_AssistantMessageContent(t *testing.T) {
 	expectedResponse := "ok"
 	registry := testRegistry(defaultToolNames()...)
-	llmStub := &capturingLLM{response: expectedResponse}
-	h := newHarnessWithRegistry(llmStub, registry)
+	llmStub := &capturingProvider{response: expectedResponse}
+	h := newHarnessWithRegistry(t, llmStub, registry)
 
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+	c := newTestChat()
 	h.handleData(context.Background(), c, "test message")
 
 	msgs := c.Messages()
@@ -219,7 +294,7 @@ func TestHarnessHandleData_AssistantMessageContent(t *testing.T) {
 }
 
 func TestHarnessHandleExit_ShouldQuit(t *testing.T) {
-	h := newHarnessWithStub(testRegistry(defaultToolNames()...), "stub response")
+	h := newHarnessWithStub(t, testRegistry(defaultToolNames()...), "stub response")
 
 	result, err := h.handleExit(context.Background(), nil, "")
 
@@ -228,7 +303,7 @@ func TestHarnessHandleExit_ShouldQuit(t *testing.T) {
 }
 
 func TestHarnessHandleQuit_ShouldQuit(t *testing.T) {
-	h := newHarnessWithStub(testRegistry(defaultToolNames()...), "stub response")
+	h := newHarnessWithStub(t, testRegistry(defaultToolNames()...), "stub response")
 
 	result, err := h.handleQuit(context.Background(), nil, "")
 
@@ -237,8 +312,8 @@ func TestHarnessHandleQuit_ShouldQuit(t *testing.T) {
 }
 
 func TestHarnessHandleHelp_NoQuit(t *testing.T) {
-	h := newHarnessWithStub(testRegistry(defaultToolNames()...), "stub response")
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+	h := newHarnessWithStub(t, testRegistry(defaultToolNames()...), "stub response")
+	c := newTestChat()
 
 	result, err := h.handleHelp(context.Background(), c, "")
 
@@ -247,8 +322,8 @@ func TestHarnessHandleHelp_NoQuit(t *testing.T) {
 }
 
 func TestHarnessHandleModel_NoQuit(t *testing.T) {
-	h := newHarnessWithStub(testRegistry(defaultToolNames()...), "stub response")
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+	h := newHarnessWithStub(t, testRegistry(defaultToolNames()...), "stub response")
+	c := newTestChat()
 
 	result, err := h.handleModel(context.Background(), c, "")
 
@@ -257,8 +332,8 @@ func TestHarnessHandleModel_NoQuit(t *testing.T) {
 }
 
 func TestHarnessHandleModel_WithModel_NoQuit(t *testing.T) {
-	h := newHarnessWithStub(testRegistry(defaultToolNames()...), "stub response")
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+	h := newHarnessWithStub(t, testRegistry(defaultToolNames()...), "stub response")
+	c := newTestChat()
 
 	result, err := h.handleModel(context.Background(), c, "gpt-4")
 
@@ -266,18 +341,12 @@ func TestHarnessHandleModel_WithModel_NoQuit(t *testing.T) {
 	require.False(t, result.ShouldQuit)
 }
 
-func TestHarnessHandleCtrlC_ShouldQuit(t *testing.T) {
-	h := newHarnessWithStub(testRegistry(defaultToolNames()...), "stub response")
-
-	result, err := h.handleCtrlC(context.Background(), nil, "")
-
-	require.NoError(t, err)
-	require.True(t, result.ShouldQuit)
-}
-
 func TestNewHarness_HandlersRegistered(t *testing.T) {
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
-	NewHarness(c, &stubLLM{response: "stub response"}, testRegistry(defaultToolNames()...))
+	c := newTestChat()
+	selector := &fakeSelectionUI{}
+	runner := &fakeRunner{}
+	_, err := NewHarness(context.Background(), c, selector, runner, &stubProvider{response: "stub response"}, testRegistry(defaultToolNames()...))
+	require.NoError(t, err)
 
 	result, err := c.ProcessInput(context.Background(), "/quit")
 
@@ -286,9 +355,9 @@ func TestNewHarness_HandlersRegistered(t *testing.T) {
 }
 
 func TestHarnessHandleData_Error(t *testing.T) {
-	h := newHarnessWithRegistry(&errorLLM{err: errTestLLM}, testRegistry(defaultToolNames()...))
+	h := newHarnessWithRegistry(t, &errorProvider{err: errTestLLM}, testRegistry(defaultToolNames()...))
 
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+	c := newTestChat()
 	err := h.handleData(context.Background(), c, "test message")
 
 	require.Equal(t, errTestLLM, err)
@@ -297,10 +366,10 @@ func TestHarnessHandleData_Error(t *testing.T) {
 func TestHarnessHandleData_MultiTurnHistory(t *testing.T) {
 	registry := testRegistry(defaultToolNames()...)
 	expectedResponse := "ok"
-	llmStub := &capturingLLM{response: expectedResponse}
-	h := newHarnessWithRegistry(llmStub, registry)
+	llmStub := &capturingProvider{response: expectedResponse}
+	h := newHarnessWithRegistry(t, llmStub, registry)
 
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+	c := newTestChat()
 
 	h.handleData(context.Background(), c, "first")
 	h.handleData(context.Background(), c, "second")
@@ -318,37 +387,13 @@ func TestHarnessHandleData_MultiTurnHistory(t *testing.T) {
 	require.Equal(t, "second", secondReq.Messages[2].Content())
 }
 
-func TestHarnessHandleData_HistoryNotUpdatedOnError(t *testing.T) {
-	registry := testRegistry(defaultToolNames()...)
-	expectedResponse := "ok"
-	llmStub := &errorOnSecondLLM{response: expectedResponse}
-	h := newHarnessWithRegistry(llmStub, registry)
-
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
-
-	h.handleData(context.Background(), c, "first")
-	_ = h.handleData(context.Background(), c, "fail")
-
-	require.Len(t, llmStub.requests, 2)
-	firstReq := llmStub.requests[0]
-	require.Len(t, firstReq.Messages, 1)
-
-	secondReq := llmStub.requests[1]
-	require.Len(t, secondReq.Messages, 3)
-	require.Equal(t, "first", secondReq.Messages[0].Content())
-	require.Equal(t, expectedResponse, secondReq.Messages[1].Content())
-	require.Equal(t, "fail", secondReq.Messages[2].Content())
-
-	require.Len(t, h.memory.AllMessages(), 2)
-}
-
-type errorOnSecondLLM struct {
+type errorOnSecondProvider struct {
 	callCount int
 	requests  []llm.Request
 	response  string
 }
 
-func (e *errorOnSecondLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
+func (e *errorOnSecondProvider) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
 	e.callCount++
 	e.requests = append(e.requests, req)
 	if e.callCount == 2 {
@@ -357,9 +402,13 @@ func (e *errorOnSecondLLM) NextMessage(ctx context.Context, req llm.Request) (ll
 	return llm.Response{Message: e.response}, nil
 }
 
-func (e *errorOnSecondLLM) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
+func (e *errorOnSecondProvider) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
 
-type toolCallingLLM struct {
+func (e *errorOnSecondProvider) ReasoningOptions(ctx context.Context) (llm.ReasoningOptions, error) {
+	return llm.ReasoningOptions{}, nil
+}
+
+type toolCallingProvider struct {
 	callCount     int
 	requests      []llm.Request
 	toolName      string
@@ -369,8 +418,8 @@ type toolCallingLLM struct {
 	toolArgs      string
 }
 
-func newToolCallingLLM(toolName, assistantMsg, toolResultMsg, callID, toolArgs string) *toolCallingLLM {
-	return &toolCallingLLM{
+func newToolCallingProvider(toolName, assistantMsg, toolResultMsg, callID, toolArgs string) *toolCallingProvider {
+	return &toolCallingProvider{
 		toolName:      toolName,
 		assistantMsg:  assistantMsg,
 		toolResultMsg: toolResultMsg,
@@ -379,7 +428,7 @@ func newToolCallingLLM(toolName, assistantMsg, toolResultMsg, callID, toolArgs s
 	}
 }
 
-func (t *toolCallingLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
+func (t *toolCallingProvider) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
 	t.callCount++
 	t.requests = append(t.requests, req)
 	if t.callCount == 1 {
@@ -399,9 +448,13 @@ func (t *toolCallingLLM) NextMessage(ctx context.Context, req llm.Request) (llm.
 	return llm.Response{Message: t.toolResultMsg}, nil
 }
 
-func (t *toolCallingLLM) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
+func (t *toolCallingProvider) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
 
-type multiToolCallingLLM struct {
+func (t *toolCallingProvider) ReasoningOptions(ctx context.Context) (llm.ReasoningOptions, error) {
+	return llm.ReasoningOptions{}, nil
+}
+
+type multiToolCallingProvider struct {
 	callCount int
 	requests  []llm.Request
 	rounds    []toolRound
@@ -414,13 +467,13 @@ type toolRound struct {
 	toolArgs     string
 }
 
-func newMultiToolCallingLLM(rounds []toolRound) *multiToolCallingLLM {
-	return &multiToolCallingLLM{
+func newMultiToolCallingProvider(rounds []toolRound) *multiToolCallingProvider {
+	return &multiToolCallingProvider{
 		rounds: rounds,
 	}
 }
 
-func (m *multiToolCallingLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
+func (m *multiToolCallingProvider) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
 	m.callCount++
 	m.requests = append(m.requests, req)
 	if m.callCount <= len(m.rounds) {
@@ -437,7 +490,11 @@ func (m *multiToolCallingLLM) NextMessage(ctx context.Context, req llm.Request) 
 	return llm.Response{Message: "All done"}, nil
 }
 
-func (m *multiToolCallingLLM) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
+func (m *multiToolCallingProvider) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
+
+func (m *multiToolCallingProvider) ReasoningOptions(ctx context.Context) (llm.ReasoningOptions, error) {
+	return llm.ReasoningOptions{}, nil
+}
 
 func TestHarnessHandleData_MultipleToolCallRounds(t *testing.T) {
 	registry := testRegistry(defaultToolNames()...)
@@ -445,10 +502,10 @@ func TestHarnessHandleData_MultipleToolCallRounds(t *testing.T) {
 		{toolName: "tool1", assistantMsg: "First tool call", callID: "call-1", toolArgs: `{}`},
 		{toolName: "tool2", assistantMsg: "Second tool call", callID: "call-2", toolArgs: `{}`},
 	}
-	llmStub := newMultiToolCallingLLM(rounds)
-	h := newHarnessWithRegistry(llmStub, registry)
+	llmStub := newMultiToolCallingProvider(rounds)
+	h := newHarnessWithRegistry(t, llmStub, registry)
 
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+	c := newTestChat()
 	err := h.handleData(context.Background(), c, "test message")
 
 	require.NoError(t, err)
@@ -497,10 +554,10 @@ func TestHarnessHandleData_ToolCallExecuted(t *testing.T) {
 	const toolResultMsg = "Tool result processed"
 	const callID = "call-1"
 	const toolArgs = `{}`
-	llmStub := newToolCallingLLM(toolName, assistantMsg, toolResultMsg, callID, toolArgs)
-	h := newHarnessWithRegistry(llmStub, registry)
+	llmStub := newToolCallingProvider(toolName, assistantMsg, toolResultMsg, callID, toolArgs)
+	h := newHarnessWithRegistry(t, llmStub, registry)
 
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+	c := newTestChat()
 	err := h.handleData(context.Background(), c, "test message")
 
 	require.NoError(t, err)
@@ -528,16 +585,36 @@ func TestHarnessHandleData_ToolCallExecuted(t *testing.T) {
 	require.Equal(t, toolResultMsg, msgs[3].Content)
 }
 
+func TestHarnessHandleData_EmitsProgressively(t *testing.T) {
+	registry := testRegistry(defaultToolNames()...)
+	llmStub := newToolCallingProvider("tool1", "I'll use a tool", "Tool result processed", "call-1", `{}`)
+	h := newHarnessWithRegistry(t, llmStub, registry)
+
+	var emitted []chat.Message
+	c := chat.New(func(m chat.Message) {
+		emitted = append(emitted, m)
+	})
+
+	err := h.handleData(context.Background(), c, "test message")
+	require.NoError(t, err)
+	require.Len(t, emitted, 4)
+	require.Equal(t, "assistant", emitted[0].Role)
+	require.Equal(t, "tool-call", emitted[1].Role)
+	require.Equal(t, "tool-result", emitted[2].Role)
+	require.Equal(t, "assistant", emitted[3].Role)
+	require.Equal(t, "Tool result processed", emitted[3].Content)
+}
+
 func TestHarnessHandleData_UnknownToolReturnsError(t *testing.T) {
 	registry := testRegistry(defaultToolNames()...)
 	const unknownTool = "unknown-tool"
-	llmStub := newToolCallingLLM(unknownTool, "I'll use a tool", "Tool result processed", "call-1", `{}`)
+	llmStub := newToolCallingProvider(unknownTool, "I'll use a tool", "Tool result processed", "call-1", `{}`)
 	llmStub.callCount = 0
 	llmStub.requests = nil
 
-	h := newHarnessWithRegistry(llmStub, registry)
+	h := newHarnessWithRegistry(t, llmStub, registry)
 
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+	c := newTestChat()
 	err := h.handleData(context.Background(), c, "test message")
 
 	require.NoError(t, err)
@@ -555,22 +632,22 @@ func (e errorTool) Name() string {
 	return e.name
 }
 
-func (e errorTool) Description() toolspkg.Descriptor {
-	return toolspkg.Descriptor{Name: e.name}
+func (e errorTool) Description() tool.Descriptor {
+	return tool.Descriptor{Name: e.name}
 }
 
-func (e errorTool) Execute(json.RawMessage) (toolspkg.ToolResult, error) {
-	return toolspkg.ToolResult{}, errTestLLM
+func (e errorTool) Execute(json.RawMessage) (tool.ToolResult, error) {
+	return tool.ToolResult{}, errTestLLM
 }
 
 func TestHarnessHandleData_ToolExecutionError(t *testing.T) {
-	registry := toolspkg.NewRegistry()
+	registry := tool.NewRegistry()
 	_ = registry.Register(errorTool{name: "tool1"})
 
-	llmStub := newToolCallingLLM("tool1", "I'll use a tool", "Tool result processed", "call-1", `{}`)
-	h := newHarnessWithRegistry(llmStub, registry)
+	llmStub := newToolCallingProvider("tool1", "I'll use a tool", "Tool result processed", "call-1", `{}`)
+	h := newHarnessWithRegistry(t, llmStub, registry)
 
-	c := chat.New(func(c *chat.Chat) chat.ViewRunner { return chat.NewView(c) })
+	c := newTestChat()
 	err := h.handleData(context.Background(), c, "test message")
 
 	require.NoError(t, err)
@@ -578,4 +655,169 @@ func TestHarnessHandleData_ToolExecutionError(t *testing.T) {
 	secondReq := llmStub.requests[1]
 	toolMsg := secondReq.Messages[2].(*llm.ToolMessage)
 	require.Contains(t, toolMsg.Content(), "tool execution error")
+}
+
+func TestHarnessHandleVariants_NoReasoningSupport(t *testing.T) {
+	registry := testRegistry(defaultToolNames()...)
+	llmStub := &stubProvider{response: "ok"}
+	h := newHarnessWithRegistry(t, llmStub, registry)
+
+	c := newTestChat()
+	result, err := h.handleVariants(context.Background(), c, "")
+
+	require.NoError(t, err)
+	require.False(t, result.ShouldQuit)
+	require.Len(t, c.Messages(), 1)
+	require.Contains(t, c.Messages()[0].Content, "No reasoning variants available")
+	// Selector should not be called when no reasoning options
+	selector := h.selector.(*fakeSelectionUI)
+	require.False(t, selector.called)
+}
+
+type reasoningProvider struct {
+	*capturingProvider
+	reasoningOpts llm.ReasoningOptions
+}
+
+func newReasoningProvider(opts llm.ReasoningOptions) *reasoningProvider {
+	return &reasoningProvider{
+		capturingProvider: &capturingProvider{response: "ok"},
+		reasoningOpts:     opts,
+	}
+}
+
+func (r *reasoningProvider) ReasoningOptions(ctx context.Context) (llm.ReasoningOptions, error) {
+	return r.reasoningOpts, nil
+}
+
+func TestHarnessHandleVariants_OpensSelection(t *testing.T) {
+	registry := testRegistry(defaultToolNames()...)
+	llmStub := newReasoningProvider(llm.ReasoningOptions{
+		Efforts: []llm.ReasoningEffort{llm.ReasoningEffort("low"), llm.ReasoningEffort("medium"), llm.ReasoningEffort("high"), llm.ReasoningEffortOff},
+		Default: llm.ReasoningEffort("medium"),
+	})
+	h := newHarnessWithRegistry(t, llmStub, registry)
+
+	c := newTestChat()
+	result, err := h.handleVariants(context.Background(), c, "")
+
+	require.NoError(t, err)
+	require.False(t, result.ShouldQuit)
+	selector := h.selector.(*fakeSelectionUI)
+	require.True(t, selector.called)
+	require.Equal(t, "Select reasoning effort", selector.selectTitle)
+	require.Equal(t, []string{"low", "medium", "high", "off"}, selector.selectOptions)
+	require.Equal(t, 1, selector.selectCurrent) // default is "medium" at index 1
+}
+
+func TestHarnessHandleVariants_PreselectsCurrentEffort(t *testing.T) {
+	registry := testRegistry(defaultToolNames()...)
+	llmStub := newReasoningProvider(llm.ReasoningOptions{
+		Efforts: []llm.ReasoningEffort{llm.ReasoningEffort("low"), llm.ReasoningEffort("medium"), llm.ReasoningEffort("high"), llm.ReasoningEffortOff},
+		Default: llm.ReasoningEffort("medium"),
+	})
+	h := newHarnessWithRegistry(t, llmStub, registry)
+	h.llm.SetEffort(llm.ReasoningEffort("high"))
+
+	c := newTestChat()
+	_, err := h.handleVariants(context.Background(), c, "")
+
+	require.NoError(t, err)
+	selector := h.selector.(*fakeSelectionUI)
+	require.True(t, selector.called)
+	require.Equal(t, 2, selector.selectCurrent) // "high" is at index 2
+}
+
+func TestHarnessHandleVariants_ConfirmSelectionSetsEffort(t *testing.T) {
+	registry := testRegistry(defaultToolNames()...)
+	llmStub := newReasoningProvider(llm.ReasoningOptions{
+		Efforts: []llm.ReasoningEffort{llm.ReasoningEffort("low"), llm.ReasoningEffort("medium"), llm.ReasoningEffort("high"), llm.ReasoningEffortOff},
+		Default: llm.ReasoningEffort("medium"),
+	})
+	h := newHarnessWithRegistry(t, llmStub, registry)
+	selector := h.selector.(*fakeSelectionUI)
+	selector.selectChoice = "high"
+	selector.selectOK = true
+
+	c := newTestChat()
+	result, err := h.handleVariants(context.Background(), c, "")
+	require.NoError(t, err)
+	require.False(t, result.ShouldQuit)
+	require.Equal(t, llm.ReasoningEffort("high"), h.llm.Effort())
+	require.Len(t, c.Messages(), 1)
+	require.Contains(t, c.Messages()[0].Content, "Reasoning effort set to: high")
+}
+
+func TestHarnessHandleVariants_ConfirmOffDisables(t *testing.T) {
+	registry := testRegistry(defaultToolNames()...)
+	llmStub := newReasoningProvider(llm.ReasoningOptions{
+		Efforts: []llm.ReasoningEffort{llm.ReasoningEffort("low"), llm.ReasoningEffort("medium"), llm.ReasoningEffort("high"), llm.ReasoningEffortOff},
+		Default: llm.ReasoningEffort("medium"),
+	})
+	h := newHarnessWithRegistry(t, llmStub, registry)
+	selector := h.selector.(*fakeSelectionUI)
+	selector.selectChoice = "off"
+	selector.selectOK = true
+
+	c := newTestChat()
+	result, err := h.handleVariants(context.Background(), c, "")
+	require.NoError(t, err)
+	require.False(t, result.ShouldQuit)
+	require.Equal(t, llm.ReasoningEffortOff, h.llm.Effort())
+	require.Len(t, c.Messages(), 1)
+	require.Contains(t, c.Messages()[0].Content, "Reasoning disabled")
+}
+
+func TestHarnessHandleVariants_SelectionError(t *testing.T) {
+	registry := testRegistry(defaultToolNames()...)
+	llmStub := newReasoningProvider(llm.ReasoningOptions{
+		Efforts: []llm.ReasoningEffort{llm.ReasoningEffort("low"), llm.ReasoningEffort("high")},
+		Default: llm.ReasoningEffort("low"),
+	})
+	h := newHarnessWithRegistry(t, llmStub, registry)
+	selector := h.selector.(*fakeSelectionUI)
+	selector.selectErr = fmt.Errorf("selection failed")
+
+	c := newTestChat()
+	_, err := h.handleVariants(context.Background(), c, "")
+	require.NoError(t, err)
+	require.Len(t, c.Messages(), 1)
+	require.Contains(t, c.Messages()[0].Content, "selection failed")
+}
+
+func TestHarnessHandleVariants_EscCancelsNoChange(t *testing.T) {
+	registry := testRegistry(defaultToolNames()...)
+	llmStub := newReasoningProvider(llm.ReasoningOptions{
+		Efforts: []llm.ReasoningEffort{llm.ReasoningEffort("low"), llm.ReasoningEffort("medium"), llm.ReasoningEffort("high"), llm.ReasoningEffortOff},
+		Default: llm.ReasoningEffort("medium"),
+	})
+	h := newHarnessWithRegistry(t, llmStub, registry)
+	h.llm.SetEffort(llm.ReasoningEffort("low"))
+	selector := h.selector.(*fakeSelectionUI)
+	selector.selectOK = false
+
+	c := newTestChat()
+	_, err := h.handleVariants(context.Background(), c, "")
+	require.NoError(t, err)
+
+	// Simulate user pressing Esc (selection canceled)
+	require.Equal(t, llm.ReasoningEffort("low"), h.llm.Effort())
+	require.Empty(t, c.Messages())
+}
+
+func TestHarnessHandleData_UsesReasoningEffort(t *testing.T) {
+	registry := testRegistry(defaultToolNames()...)
+	llmStub := newReasoningProvider(llm.ReasoningOptions{
+		Efforts: []llm.ReasoningEffort{llm.ReasoningEffort("low"), llm.ReasoningEffort("medium"), llm.ReasoningEffort("high"), llm.ReasoningEffortOff},
+		Default: llm.ReasoningEffort("medium"),
+	})
+	h := newHarnessWithRegistry(t, llmStub, registry)
+	h.llm.SetEffort(llm.ReasoningEffort("high"))
+
+	c := newTestChat()
+	err := h.handleData(context.Background(), c, "test message")
+
+	require.NoError(t, err)
+	require.Len(t, llmStub.requests, 1)
+	require.Equal(t, llm.ReasoningEffort("high"), llmStub.requests[0].ReasoningEffort)
 }

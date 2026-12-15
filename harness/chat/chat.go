@@ -16,45 +16,35 @@ type ControlResult struct {
 	ShouldQuit bool
 }
 
-type KeyCombo struct {
-	Ctrl  bool
-	Alt   bool
-	Shift bool
-	Key   rune
-}
-
-type ControlHandler func(ctx context.Context, chat *Chat, args string) (ControlResult, error)
-type DataHandler func(ctx context.Context, chat *Chat, msg string) error
-
-type ViewRunner interface {
-	Run(ctx context.Context) error
-}
+type ControlHandler func(ctx context.Context, c *Chat, args string) (ControlResult, error)
+type DataHandler func(ctx context.Context, c *Chat, msg string) error
+type MessageEmitter func(Message)
 
 type Chat struct {
 	messages    []Message
-	input       string
-	err         error
+	emit        MessageEmitter
 	dataHandler DataHandler
 	controls    map[string]ControlHandler
-	keyCombos   map[KeyCombo]ControlHandler
-	viewFactory func(*Chat) ViewRunner
 }
 
-func New(viewFactory func(*Chat) ViewRunner) *Chat {
+func New(emit MessageEmitter) *Chat {
 	return &Chat{
-		messages:    make([]Message, 0),
-		controls:    make(map[string]ControlHandler),
-		keyCombos:   make(map[KeyCombo]ControlHandler),
-		viewFactory: viewFactory,
+		messages: make([]Message, 0),
+		emit:     emit,
+		controls: make(map[string]ControlHandler),
 	}
 }
 
 func (c *Chat) AddMessage(role, content string) {
-	c.messages = append(c.messages, Message{
+	msg := Message{
 		Role:      role,
 		Content:   content,
 		Timestamp: time.Now(),
-	})
+	}
+	c.messages = append(c.messages, msg)
+	if c.emit != nil {
+		c.emit(msg)
+	}
 }
 
 func (c *Chat) ProcessInput(ctx context.Context, text string) (ControlResult, error) {
@@ -99,48 +89,6 @@ func (c *Chat) RegisterControl(pattern string, h ControlHandler) {
 	c.controls[strings.ToLower(pattern)] = h
 }
 
-func (c *Chat) RegisterKeyCombo(combo KeyCombo, h ControlHandler) {
-	c.keyCombos[combo] = h
-}
-
 func (c *Chat) Messages() []Message {
 	return c.messages
-}
-
-func (c *Chat) Input() string {
-	return c.input
-}
-
-func (c *Chat) SetInput(s string) {
-	c.input = s
-}
-
-func (c *Chat) AppendInput(s string) {
-	c.input += s
-}
-
-func (c *Chat) Backspace() {
-	if len(c.input) > 0 {
-		c.input = c.input[:len(c.input)-1]
-	}
-}
-
-func (c *Chat) ClearInput() {
-	c.input = ""
-}
-
-func (c *Chat) Error() error {
-	return c.err
-}
-
-func (c *Chat) SetError(err error) {
-	c.err = err
-}
-
-func (c *Chat) ClearError() {
-	c.err = nil
-}
-
-func (c *Chat) Run(ctx context.Context) error {
-	return c.viewFactory(c).Run(ctx)
 }

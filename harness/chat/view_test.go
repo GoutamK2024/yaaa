@@ -364,6 +364,43 @@ func TestView_View_NotReady(t *testing.T) {
 	require.Equal(t, "Loading...", view.Content)
 }
 
+func TestView_SyncLayout_NotReady(t *testing.T) {
+	c := newChat()
+	v := newView(c)
+	v.height = 24
+	v.syncLayout()
+	require.Equal(t, 0, v.viewport.Width())
+}
+
+func TestView_UpdateViewport_NotAtBottom(t *testing.T) {
+	c := newChat()
+	c.AddMessage("user", "hello")
+	v := viewReady(t, c)
+	v.atBottom = false
+	v.updateViewport()
+	require.False(t, v.atBottom)
+}
+
+func TestView_UpdateViewport_RendersRoles(t *testing.T) {
+	c := newChat()
+	c.AddMessage("user", "u1")
+	c.AddMessage("assistant", "a1")
+	c.AddMessage("tool-call", "t1")
+	c.AddMessage("tool-result", "r1")
+	c.AddMessage("system", "s1")
+	v := viewReady(t, c)
+	v.atBottom = true
+
+	v.updateViewport()
+
+	content := v.viewport.View()
+	require.Contains(t, content, "You: u1")
+	require.Contains(t, content, "Assistant: a1")
+	require.Contains(t, content, "Tool call: t1")
+	require.Contains(t, content, "Tool result: r1")
+	require.Contains(t, content, "System: s1")
+}
+
 func TestView_View_Ready(t *testing.T) {
 	c := newChat()
 	c.AddMessage("user", "hello")

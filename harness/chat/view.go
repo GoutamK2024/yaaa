@@ -195,7 +195,9 @@ func (v *View) updateViewport() {
 
 func (v *View) View() tea.View {
 	if !v.ready {
-		return tea.NewView("Loading...")
+		view := tea.NewView("Loading...")
+		view.AltScreen = true
+		return view
 	}
 
 	var b strings.Builder
@@ -205,6 +207,7 @@ func (v *View) View() tea.View {
 
 	view := tea.NewView(b.String())
 	view.MouseMode = tea.MouseModeCellMotion
+	view.AltScreen = true
 	return view
 }
 

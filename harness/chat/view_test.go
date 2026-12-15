@@ -362,6 +362,7 @@ func TestView_View_NotReady(t *testing.T) {
 	view := v.View()
 
 	require.Equal(t, "Loading...", view.Content)
+	require.True(t, view.AltScreen)
 }
 
 func TestView_SyncLayout_NotReady(t *testing.T) {
@@ -409,6 +410,7 @@ func TestView_View_Ready(t *testing.T) {
 	view := v.View()
 
 	require.NotEmpty(t, view.Content)
+	require.True(t, view.AltScreen)
 }
 
 func TestView_Run_Success(t *testing.T) {

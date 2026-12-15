@@ -10,25 +10,31 @@ import (
 var ErrNoReasoningOptions = errors.New("No reasoning variants available for current model")
 
 type Client struct {
-	provider Provider
-	effort   ReasoningEffort
-	options  ReasoningOptions
+	provider     Provider
+	effort       ReasoningEffort
+	options      ReasoningOptions
+	systemPrompt string
 }
 
-func NewClient(ctx context.Context, p Provider) (*Client, error) {
+func NewClient(ctx context.Context, p Provider, systemPrompt string) (*Client, error) {
 	opts, err := p.ReasoningOptions(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return &Client{
-		provider: p,
-		options:  opts,
+		provider:     p,
+		options:      opts,
+		systemPrompt: systemPrompt,
 	}, nil
 }
 
 func (c *Client) NextMessage(ctx context.Context, messages []Message, tools []toolpkg.Descriptor) (Response, error) {
+	msgs := messages
+	if c.systemPrompt != "" {
+		msgs = append([]Message{NewSystemMessage(c.systemPrompt)}, messages...)
+	}
 	req := Request{
-		Messages:        messages,
+		Messages:        msgs,
 		Tools:           tools,
 		ReasoningEffort: c.effort,
 	}

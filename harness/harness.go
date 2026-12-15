@@ -27,8 +27,8 @@ type Harness struct {
 	runner   Runner
 }
 
-func NewHarness(ctx context.Context, c *chat.Chat, selector Selector, runner Runner, p llm.Provider, registry *toolspkg.Registry) (*Harness, error) {
-	client, err := llm.NewClient(ctx, p)
+func NewHarness(ctx context.Context, c *chat.Chat, selector Selector, runner Runner, p llm.Provider, registry *toolspkg.Registry, systemPrompt string) (*Harness, error) {
+	client, err := llm.NewClient(ctx, p, systemPrompt)
 	if err != nil {
 		return nil, err
 	}

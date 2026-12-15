@@ -9,6 +9,7 @@ import (
 
 	"github.com/joho/godotenv"
 
+	"ai_agent/config"
 	"ai_agent/harness"
 	"ai_agent/harness/chat"
 	"ai_agent/harness/llm"
@@ -32,7 +33,7 @@ func main() {
 	c := chat.New(queue.Emit)
 	rootModel := ui.NewRootModel(queue, c.ProcessInput)
 
-	h, err := harness.NewHarness(ctx, c, rootModel, rootModel, llmClient, registry)
+	h, err := harness.NewHarness(ctx, c, rootModel, rootModel, llmClient, registry, config.SystemPrompt)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error initializing harness: %v\n", err)
 		os.Exit(1)

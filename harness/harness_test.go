@@ -137,16 +137,20 @@ func (f *fakeRunner) Run(ctx context.Context) error {
 }
 
 func newHarnessWithRegistry(t *testing.T, provider llm.Provider, registry *tool.Registry) *Harness {
+	return newHarnessWithRegistryAndPrompt(t, provider, registry, "")
+}
+
+func newHarnessWithRegistryAndPrompt(t *testing.T, provider llm.Provider, registry *tool.Registry, systemPrompt string) *Harness {
 	c := newTestChat()
 	selector := &fakeSelectionUI{}
 	runner := &fakeRunner{}
-	h, err := NewHarness(context.Background(), c, selector, runner, provider, registry)
+	h, err := NewHarness(context.Background(), c, selector, runner, provider, registry, systemPrompt)
 	require.NoError(t, err)
 	return h
 }
 
 func newHarnessWithStub(t *testing.T, registry *tool.Registry, response string) *Harness {
-	return newHarnessWithRegistry(t, &stubProvider{response: response}, registry)
+	return newHarnessWithRegistryAndPrompt(t, &stubProvider{response: response}, registry, "")
 }
 
 func defaultToolNames() []string {
@@ -179,7 +183,7 @@ func TestNewHarness_ReasoningOptionsLoaded(t *testing.T) {
 func TestNewHarness_ReasoningOptionsError(t *testing.T) {
 	registry := testRegistry(defaultToolNames()...)
 	llmStub := &errorReasoningOptionsProvider{err: fmt.Errorf("options error")}
-	_, err := NewHarness(context.Background(), newTestChat(), &fakeSelectionUI{}, &fakeRunner{}, llmStub, registry)
+	_, err := NewHarness(context.Background(), newTestChat(), &fakeSelectionUI{}, &fakeRunner{}, llmStub, registry, "")
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "options error")
 }
@@ -345,7 +349,7 @@ func TestNewHarness_HandlersRegistered(t *testing.T) {
 	c := newTestChat()
 	selector := &fakeSelectionUI{}
 	runner := &fakeRunner{}
-	_, err := NewHarness(context.Background(), c, selector, runner, &stubProvider{response: "stub response"}, testRegistry(defaultToolNames()...))
+	_, err := NewHarness(context.Background(), c, selector, runner, &stubProvider{response: "stub response"}, testRegistry(defaultToolNames()...), "")
 	require.NoError(t, err)
 
 	result, err := c.ProcessInput(context.Background(), "/quit")

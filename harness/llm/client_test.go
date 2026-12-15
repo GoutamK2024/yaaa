@@ -41,7 +41,7 @@ func TestNewClient_LoadsOptions(t *testing.T) {
 			Default: "medium",
 		},
 	}
-	client, err := NewClient(context.Background(), provider)
+	client, err := NewClient(context.Background(), provider, "")
 	require.NoError(t, err)
 	opts, err := client.Options()
 	require.NoError(t, err)
@@ -53,7 +53,7 @@ func TestNewClient_OptionsError(t *testing.T) {
 	provider := &stubProvider{
 		optionsErr: errTest,
 	}
-	_, err := NewClient(context.Background(), provider)
+	_, err := NewClient(context.Background(), provider, "")
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "test error")
 }
@@ -62,7 +62,7 @@ func TestClient_Options_NoEfforts(t *testing.T) {
 	provider := &stubProvider{
 		options: ReasoningOptions{}, // empty efforts
 	}
-	client, err := NewClient(context.Background(), provider)
+	client, err := NewClient(context.Background(), provider, "")
 	require.NoError(t, err)
 
 	_, err = client.Options()
@@ -80,7 +80,7 @@ func TestClient_NextMessage_InjectsEffort(t *testing.T) {
 			return Response{Message: "ok"}, nil
 		},
 	}
-	client, err := NewClient(context.Background(), provider)
+	client, err := NewClient(context.Background(), provider, "")
 	require.NoError(t, err)
 
 	client.SetEffort("high")
@@ -100,7 +100,7 @@ func TestClient_NextMessage_EmptyEffort(t *testing.T) {
 			return Response{Message: "ok"}, nil
 		},
 	}
-	client, err := NewClient(context.Background(), provider)
+	client, err := NewClient(context.Background(), provider, "")
 	require.NoError(t, err)
 
 	_, err = client.NextMessage(context.Background(), []Message{NewUserMessage("test")}, nil)
@@ -112,7 +112,7 @@ func TestClient_SetEffort(t *testing.T) {
 	provider := &stubProvider{
 		options: ReasoningOptions{Efforts: []ReasoningEffort{"low", "high"}},
 	}
-	client, err := NewClient(context.Background(), provider)
+	client, err := NewClient(context.Background(), provider, "")
 	require.NoError(t, err)
 
 	require.Empty(t, client.Effort())
@@ -128,7 +128,7 @@ func TestClient_Options(t *testing.T) {
 		Default: "medium",
 	}
 	provider := &stubProvider{options: opts}
-	client, err := NewClient(context.Background(), provider)
+	client, err := NewClient(context.Background(), provider, "")
 	require.NoError(t, err)
 
 	gotOpts, err := client.Options()
@@ -146,7 +146,7 @@ func TestClient_NextMessage_WithTools(t *testing.T) {
 			return Response{Message: "ok"}, nil
 		},
 	}
-	client, err := NewClient(context.Background(), provider)
+	client, err := NewClient(context.Background(), provider, "")
 	require.NoError(t, err)
 
 	tools := []toolspkg.Descriptor{{Name: "tool1"}, {Name: "tool2"}}
@@ -155,6 +155,29 @@ func TestClient_NextMessage_WithTools(t *testing.T) {
 	require.Len(t, capturedTools, 2)
 	require.Equal(t, "tool1", capturedTools[0].Name)
 	require.Equal(t, "tool2", capturedTools[1].Name)
+}
+
+func TestClient_NextMessage_SystemPromptPrepended(t *testing.T) {
+	var capturedMessages []Message
+	provider := &stubProvider{
+		response: "ok",
+		options:  ReasoningOptions{Efforts: []ReasoningEffort{"low"}},
+		nextMessageFn: func(ctx context.Context, req Request) (Response, error) {
+			capturedMessages = req.Messages
+			return Response{Message: "ok"}, nil
+		},
+	}
+	client, err := NewClient(context.Background(), provider, "system prompt text")
+	require.NoError(t, err)
+
+	_, err = client.NextMessage(context.Background(), []Message{NewUserMessage("user message")}, nil)
+	require.NoError(t, err)
+
+	require.Len(t, capturedMessages, 2)
+	require.IsType(t, &SystemMessage{}, capturedMessages[0])
+	require.Equal(t, "system prompt text", capturedMessages[0].Content())
+	require.IsType(t, &UserMessage{}, capturedMessages[1])
+	require.Equal(t, "user message", capturedMessages[1].Content())
 }
 
 var errTest = &testError{}

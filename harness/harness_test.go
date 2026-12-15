@@ -21,6 +21,8 @@ func (s stubLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response
 	return llm.Response{Message: s.response}, nil
 }
 
+func (s stubLLM) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
+
 type errorLLM struct {
 	err error
 }
@@ -28,6 +30,8 @@ type errorLLM struct {
 func (e errorLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Response, error) {
 	return llm.Response{}, e.err
 }
+
+func (e errorLLM) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
 
 var errTestLLM = &testLLMError{}
 
@@ -48,6 +52,8 @@ func (c *capturingLLM) NextMessage(ctx context.Context, req llm.Request) (llm.Re
 	c.requests = append(c.requests, req)
 	return llm.Response{Message: c.response}, nil
 }
+
+func (c *capturingLLM) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
 
 type fakeTool struct {
 	name string
@@ -351,6 +357,8 @@ func (e *errorOnSecondLLM) NextMessage(ctx context.Context, req llm.Request) (ll
 	return llm.Response{Message: e.response}, nil
 }
 
+func (e *errorOnSecondLLM) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
+
 type toolCallingLLM struct {
 	callCount     int
 	requests      []llm.Request
@@ -391,6 +399,8 @@ func (t *toolCallingLLM) NextMessage(ctx context.Context, req llm.Request) (llm.
 	return llm.Response{Message: t.toolResultMsg}, nil
 }
 
+func (t *toolCallingLLM) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
+
 type multiToolCallingLLM struct {
 	callCount int
 	requests  []llm.Request
@@ -426,6 +436,8 @@ func (m *multiToolCallingLLM) NextMessage(ctx context.Context, req llm.Request) 
 	}
 	return llm.Response{Message: "All done"}, nil
 }
+
+func (m *multiToolCallingLLM) ContextWindow(ctx context.Context) (int, error) { return 0, nil }
 
 func TestHarnessHandleData_MultipleToolCallRounds(t *testing.T) {
 	registry := testRegistry(defaultToolNames()...)

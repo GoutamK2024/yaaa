@@ -363,7 +363,7 @@ func TestClient_NextMessage_SystemMessage_ReturnsResponse(t *testing.T) {
 func TestClient_NextMessage_APIError_ReturnsError(t *testing.T) {
 	url := testServer(t, defaultHandler(t, testHandlerConfig{
 		statusCode: http.StatusUnauthorized,
-		response:   errorResponse("unauthorized", "Invalid API key"),
+		response:   apiErrorResponse("unauthorized", "Invalid API key"),
 	}))
 
 	client := New("bad-key", WithBaseURL(url))
@@ -376,7 +376,7 @@ func TestClient_NextMessage_APIError_ReturnsError(t *testing.T) {
 func TestClient_NextMessage_APIError_ReturnsErrorMessage(t *testing.T) {
 	url := testServer(t, defaultHandler(t, testHandlerConfig{
 		statusCode: http.StatusUnauthorized,
-		response:   errorResponse("unauthorized", "Invalid API key"),
+		response:   apiErrorResponse("unauthorized", "Invalid API key"),
 	}))
 
 	client := New("bad-key", WithBaseURL(url))
@@ -436,6 +436,95 @@ func TestClient_NextMessage_UnknownMessageType_ReturnsError(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unknown message type")
+}
+
+func TestClient_NextMessage_ReturnsUsage(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponseWithUsage("ok", 11, 7, 18),
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	resp, err := client.NextMessage(context.Background(), userRequest("hello"))
+
+	require.NoError(t, err)
+	assert.Equal(t, llm.Usage{PromptTokens: 11, CompletionTokens: 7, TotalTokens: 18}, resp.Usage)
+}
+
+func TestClient_NextMessage_UsageMissing_ReturnsZeroUsage(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("ok"),
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	resp, err := client.NextMessage(context.Background(), userRequest("hello"))
+
+	require.NoError(t, err)
+	assert.Equal(t, llm.Usage{}, resp.Usage)
+}
+
+func TestClient_ContextWindow_SendsCorrectRequest(t *testing.T) {
+	url := modelsServer(t, http.StatusOK, modelsListResponse("sarvam-105b", 128000), func(r *http.Request) {
+		require.Equal(t, http.MethodGet, r.Method)
+		require.Equal(t, "/v2/models", r.URL.Path)
+		require.Equal(t, "test-key", r.Header.Get("api-subscription-key"))
+	})
+
+	client := New("test-key", WithBaseURL(url))
+	_, _ = client.ContextWindow(context.Background())
+}
+
+func TestClient_ContextWindow_ReturnsConfiguredModelWindow(t *testing.T) {
+	url := modelsServer(t, http.StatusOK, modelsListResponse("sarvam-105b", 128000), nil)
+
+	client := New("test-key", WithBaseURL(url))
+	window, err := client.ContextWindow(context.Background())
+
+	require.NoError(t, err)
+	assert.Equal(t, 128000, window)
+}
+
+func TestClient_ContextWindow_ModelNotFound_ReturnsError(t *testing.T) {
+	url := modelsServer(t, http.StatusOK, modelsListResponse("other-model", 32000), nil)
+
+	client := New("test-key", WithBaseURL(url))
+	_, err := client.ContextWindow(context.Background())
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "model not found")
+}
+
+func TestClient_ContextWindow_InvalidContextLength_ReturnsError(t *testing.T) {
+	url := modelsServer(t, http.StatusOK, modelsListResponse("sarvam-105b", 0), nil)
+
+	client := New("test-key", WithBaseURL(url))
+	_, err := client.ContextWindow(context.Background())
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid context length")
+}
+
+func TestClient_ContextWindow_Non2xx_ReturnsError(t *testing.T) {
+	url := modelsServer(t, http.StatusUnauthorized, map[string]any{"error": "unauthorized"}, nil)
+
+	client := New("test-key", WithBaseURL(url))
+	_, err := client.ContextWindow(context.Background())
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "HTTP 401")
+}
+
+func TestClient_ContextWindow_BadJSON_ReturnsError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("not-json"))
+	}))
+	t.Cleanup(srv.Close)
+
+	client := New("test-key", WithBaseURL(srv.URL))
+	_, err := client.ContextWindow(context.Background())
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "decode response")
 }
 
 func TestClient_WithModel_SetsModel(t *testing.T) {
@@ -501,6 +590,12 @@ func plainTextResponse(content string) chatResponse {
 	}
 }
 
+func plainTextResponseWithUsage(content string, prompt, completion, total int) chatResponse {
+	resp := plainTextResponse(content)
+	resp.Usage = &chatUsage{PromptTokens: prompt, CompletionTokens: completion, TotalTokens: total}
+	return resp
+}
+
 func toolCallResponse(toolName, callID, args string) chatResponse {
 	return chatResponse{
 		Choices: []chatChoice{
@@ -526,7 +621,7 @@ func toolCallResponse(toolName, callID, args string) chatResponse {
 	}
 }
 
-func errorResponse(code string, message string) chatResponse {
+func apiErrorResponse(code string, message string) chatResponse {
 	return chatResponse{
 		Error: &apiError{
 			Code:    code,
@@ -537,6 +632,24 @@ func errorResponse(code string, message string) chatResponse {
 
 func emptyChoicesResponse() chatResponse {
 	return chatResponse{Choices: []chatChoice{}}
+}
+
+func modelsListResponse(modelID string, contextLength int) modelsResponse {
+	return modelsResponse{Data: []modelObject{{ID: modelID, ContextLength: contextLength}}}
+}
+
+func modelsServer(t *testing.T, statusCode int, body any, requestChecker func(*http.Request)) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requestChecker != nil {
+			requestChecker(r)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(statusCode)
+		_ = json.NewEncoder(w).Encode(body)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
 }
 
 func userRequest(msg string) llm.Request {

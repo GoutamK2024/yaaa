@@ -19,12 +19,12 @@ type Runner interface {
 }
 
 type Harness struct {
-	llm      *llm.Client
-	registry *toolspkg.Registry
-	memory   *Memory
-	chat     *chat.Chat
-	selector Selector
-	runner   Runner
+	llm           *llm.Client
+	registry      *toolspkg.Registry
+	conversations *Conversations
+	chat          *chat.Chat
+	selector      Selector
+	runner        Runner
 }
 
 func NewHarness(ctx context.Context, c *chat.Chat, selector Selector, runner Runner, p llm.Provider, registry *toolspkg.Registry, systemPrompt string) (*Harness, error) {
@@ -34,12 +34,12 @@ func NewHarness(ctx context.Context, c *chat.Chat, selector Selector, runner Run
 	}
 
 	h := &Harness{
-		llm:      client,
-		registry: registry,
-		memory:   &Memory{},
-		chat:     c,
-		selector: selector,
-		runner:   runner,
+		llm:           client,
+		registry:      registry,
+		conversations: &Conversations{},
+		chat:          c,
+		selector:      selector,
+		runner:        runner,
 	}
 
 	c.RegisterData(h.handleData)
@@ -59,22 +59,22 @@ func (h *Harness) Run(ctx context.Context) error {
 func (h *Harness) handleData(ctx context.Context, c *chat.Chat, msg string) error {
 	toolDescriptors := h.registry.GetAllDescriptors()
 
-	h.memory.AppendUserMessage(msg)
+	h.conversations.AppendUserMessage(msg)
 
 	for {
-		resp, err := h.llm.NextMessage(ctx, h.memory.AllMessages(), toolDescriptors)
+		resp, err := h.llm.NextMessage(ctx, h.conversations.AllMessages(), toolDescriptors)
 		if err != nil {
-			h.memory.Pop()
+			h.conversations.Pop()
 			return err
 		}
 
 		if len(resp.ToolCalls) == 0 {
-			h.memory.AppendAssistantMessage(resp.Message, resp.ToolCalls...)
+			h.conversations.AppendAssistantMessage(resp.Message, resp.ToolCalls...)
 			c.AddMessage("assistant", resp.Message)
 			return nil
 		}
 
-		h.memory.AppendAssistantMessage(resp.Message, resp.ToolCalls...)
+		h.conversations.AppendAssistantMessage(resp.Message, resp.ToolCalls...)
 
 		if resp.Message != "" {
 			c.AddMessage("assistant", resp.Message)
@@ -86,18 +86,18 @@ func (h *Harness) handleData(ctx context.Context, c *chat.Chat, msg string) erro
 			tool, ok := h.registry.Get(tc.Name)
 			if !ok {
 				errMsg := "tool not found: " + tc.Name
-				h.memory.AppendToolMessage(errMsg, tc.CallID)
+				h.conversations.AppendToolMessage(errMsg, tc.CallID)
 				c.AddMessage("tool-result", tc.Name+": "+errMsg)
 				continue
 			}
 			result, err := tool.Execute(tc.Arguments)
 			if err != nil {
 				errMsg := "tool execution error: " + err.Error()
-				h.memory.AppendToolMessage(errMsg, tc.CallID)
+				h.conversations.AppendToolMessage(errMsg, tc.CallID)
 				c.AddMessage("tool-result", tc.Name+": "+errMsg)
 				continue
 			}
-			h.memory.AppendToolMessage(result.Content, tc.CallID)
+			h.conversations.AppendToolMessage(result.Content, tc.CallID)
 			c.AddMessage("tool-result", tc.Name+": "+truncateForDisplay(result.Content))
 		}
 	}

@@ -9,7 +9,7 @@ import (
 )
 
 func TestMemory_AllMessages(t *testing.T) {
-	m := &Memory{}
+	m := &Conversations{}
 	require.Nil(t, m.AllMessages())
 
 	m.AppendUserMessage("hello")
@@ -18,21 +18,21 @@ func TestMemory_AllMessages(t *testing.T) {
 }
 
 func TestMemory_AppendUserMessage(t *testing.T) {
-	m := &Memory{}
+	m := &Conversations{}
 	m.AppendUserMessage("hello")
 	require.Len(t, m.AllMessages(), 1)
 	require.Equal(t, "hello", m.AllMessages()[0].Content())
 }
 
 func TestMemory_AppendAssistantMessage(t *testing.T) {
-	m := &Memory{}
+	m := &Conversations{}
 	m.AppendAssistantMessage("hi")
 	require.Len(t, m.AllMessages(), 1)
 	require.Equal(t, "hi", m.AllMessages()[0].Content())
 }
 
 func TestMemory_AppendAssistantMessage_WithToolCalls(t *testing.T) {
-	m := &Memory{}
+	m := &Conversations{}
 	tc := llm.ToolCall{Name: "test", CallID: "1", Arguments: nil}
 	m.AppendAssistantMessage("hi", tc)
 	require.Len(t, m.AllMessages(), 1)
@@ -42,7 +42,7 @@ func TestMemory_AppendAssistantMessage_WithToolCalls(t *testing.T) {
 }
 
 func TestMemory_Reset(t *testing.T) {
-	m := &Memory{}
+	m := &Conversations{}
 	m.AppendUserMessage("hello")
 	m.AppendAssistantMessage("hi")
 	m.Reset()
@@ -50,7 +50,7 @@ func TestMemory_Reset(t *testing.T) {
 }
 
 func TestMemory_Pop(t *testing.T) {
-	m := &Memory{}
+	m := &Conversations{}
 	m.AppendUserMessage("hello")
 	m.AppendAssistantMessage("hi")
 	require.Len(t, m.AllMessages(), 2)
@@ -67,7 +67,7 @@ func TestMemory_Pop(t *testing.T) {
 }
 
 func TestMemory_BuildRequestMessages(t *testing.T) {
-	m := &Memory{}
+	m := &Conversations{}
 	m.AppendUserMessage("first")
 	m.AppendAssistantMessage("response")
 

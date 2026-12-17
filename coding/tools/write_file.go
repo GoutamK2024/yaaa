@@ -1,4 +1,4 @@
-package tool
+package tools
 
 import (
 	"encoding/json"
@@ -42,7 +42,7 @@ func (w WriteFile) Description() toolpkg.Descriptor {
 }
 
 func (w WriteFile) Execute(cmd json.RawMessage) (toolpkg.ToolResult, error) {
-	if err := validateArgs(json.RawMessage(writeFileSchema), cmd); err != nil {
+	if err := toolpkg.ValidateArgs(json.RawMessage(writeFileSchema), cmd); err != nil {
 		return toolpkg.ToolResult{}, err
 	}
 

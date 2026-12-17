@@ -1,4 +1,4 @@
-package tool
+package tools
 
 import (
 	"encoding/json"
@@ -161,6 +161,14 @@ func TestFileList_Execute_ListFilesReturnsAllEntries(t *testing.T) {
 
 func TestFileList_ImplementsToolInterface(t *testing.T) {
 	var _ toolpkg.Tool = newFileListTool()
+}
+
+func TestFileList_Execute_BlankPathReturnsError(t *testing.T) {
+	l := newFileListTool()
+
+	_, err := l.Execute(json.RawMessage(`{"path": ""}`))
+
+	require.Error(t, err)
 }
 
 func newFileListTool() FileList {

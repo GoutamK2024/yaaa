@@ -19,7 +19,7 @@ func TestValidateArgs_ValidArgs(t *testing.T) {
 	}`)
 	args := json.RawMessage(`{"path": "test.txt"}`)
 
-	err := validateArgs(schema, args)
+	err := ValidateArgs(schema, args)
 
 	require.NoError(t, err)
 }
@@ -35,7 +35,7 @@ func TestValidateArgs_MissingRequiredField(t *testing.T) {
 	}`)
 	args := json.RawMessage(`{}`)
 
-	err := validateArgs(schema, args)
+	err := ValidateArgs(schema, args)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "path")
@@ -52,7 +52,7 @@ func TestValidateArgs_WrongType(t *testing.T) {
 	}`)
 	args := json.RawMessage(`{"path": 123}`)
 
-	err := validateArgs(schema, args)
+	err := ValidateArgs(schema, args)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "path")
@@ -70,7 +70,7 @@ func TestValidateArgs_UnknownField(t *testing.T) {
 	}`)
 	args := json.RawMessage(`{"path": "test.txt", "unknown": true}`)
 
-	err := validateArgs(schema, args)
+	err := ValidateArgs(schema, args)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unknown")
@@ -87,7 +87,7 @@ func TestValidateArgs_InvalidJSON(t *testing.T) {
 	}`)
 	args := json.RawMessage(`{invalid`)
 
-	err := validateArgs(schema, args)
+	err := ValidateArgs(schema, args)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid arguments")
@@ -97,7 +97,7 @@ func TestValidateArgs_InvalidSchema(t *testing.T) {
 	schema := json.RawMessage(`{invalid schema}`)
 	args := json.RawMessage(`{"path": "test.txt"}`)
 
-	err := validateArgs(schema, args)
+	err := ValidateArgs(schema, args)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid tool schema")
@@ -113,7 +113,7 @@ func TestValidateArgs_BooleanField(t *testing.T) {
 	}`)
 	args := json.RawMessage(`{"verbose": true}`)
 
-	err := validateArgs(schema, args)
+	err := ValidateArgs(schema, args)
 
 	require.NoError(t, err)
 }
@@ -128,7 +128,7 @@ func TestValidateArgs_WrongTypeForBoolean(t *testing.T) {
 	}`)
 	args := json.RawMessage(`{"verbose": "true"}`)
 
-	err := validateArgs(schema, args)
+	err := ValidateArgs(schema, args)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "verbose")
@@ -145,7 +145,7 @@ func TestValidateArgs_StringFieldWrongType(t *testing.T) {
 	}`)
 	args := json.RawMessage(`{"timeout": 30}`)
 
-	err := validateArgs(schema, args)
+	err := ValidateArgs(schema, args)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "timeout")
@@ -162,7 +162,17 @@ func TestValidateArgs_EmptyObjectWithNoRequired(t *testing.T) {
 	}`)
 	args := json.RawMessage(`{}`)
 
-	err := validateArgs(schema, args)
+	err := ValidateArgs(schema, args)
 
 	require.NoError(t, err)
+}
+
+func TestValidateArgs_InvalidSchemaKeyword(t *testing.T) {
+	schema := json.RawMessage(`{"type": 123}`)
+	args := json.RawMessage(`{"path": "test.txt"}`)
+
+	err := ValidateArgs(schema, args)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid tool schema")
 }

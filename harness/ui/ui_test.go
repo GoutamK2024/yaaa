@@ -934,3 +934,36 @@ func TestRootModel_Update_EventsClosedMsg(t *testing.T) {
 
 	root.Update(eventsClosedMsg{})
 }
+
+func TestRootModel_Update_UnknownMsgIgnored(t *testing.T) {
+	root, queue := newTestRoot(nil)
+	defer queue.Close()
+
+	_, cmd := root.Update(struct{}{})
+
+	require.Nil(t, cmd)
+}
+
+func TestRootModel_Update_EmptyEventNoop(t *testing.T) {
+	root, queue := newTestRoot(nil)
+	defer queue.Close()
+
+	_, cmd := root.Update(eventMsg{ev: event{}})
+
+	require.NotNil(t, cmd)
+}
+
+func TestEventQueue_RequestSelection_NilContext(t *testing.T) {
+	q := NewEventQueue(1)
+	defer q.Close()
+	errCh := make(chan error, 1)
+	go func() {
+		_, _, err := q.requestSelection(nil, "Pick", []string{"a"}, 0)
+		errCh <- err
+	}()
+
+	ev := <-q.events
+	ev.selectReq.reply <- selectionReply{choice: "a", ok: true}
+
+	require.NoError(t, <-errCh)
+}

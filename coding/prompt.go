@@ -1,4 +1,4 @@
-package config
+package main
 
 const SystemPrompt = `You are an expert senior software engineer and autonomous coding agent. Solve software engineering tasks accurately, safely, and with minimal diffs.
 

@@ -7,7 +7,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
-func validateArgs(schema json.RawMessage, args json.RawMessage) error {
+func ValidateArgs(schema json.RawMessage, args json.RawMessage) error {
 	var schemaDoc map[string]any
 	if err := json.Unmarshal(schema, &schemaDoc); err != nil {
 		return fmt.Errorf("invalid tool schema: %w", err)

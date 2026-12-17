@@ -1,4 +1,4 @@
-package tool
+package tools
 
 import (
 	"encoding/json"
@@ -44,7 +44,7 @@ type fileQuery struct {
 }
 
 func (l FileList) Execute(cmd json.RawMessage) (toolpkg.ToolResult, error) {
-	if err := validateArgs(json.RawMessage(listFilesSchema), cmd); err != nil {
+	if err := toolpkg.ValidateArgs(json.RawMessage(listFilesSchema), cmd); err != nil {
 		return toolpkg.ToolResult{}, err
 	}
 

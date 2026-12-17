@@ -1,4 +1,4 @@
-package tool
+package tools
 
 import (
 	"encoding/json"
@@ -271,4 +271,12 @@ type fakeCommand struct {
 
 func (f *fakeCommand) CombinedOutput() ([]byte, error) {
 	return f.output, f.err
+}
+
+func TestTestRunner_Command_DefaultsToRealCommand(t *testing.T) {
+	tr := TestRunner{}
+
+	cmd := tr.command("go", "version")
+
+	assert.NotNil(t, cmd)
 }

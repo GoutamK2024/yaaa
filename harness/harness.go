@@ -48,6 +48,7 @@ func NewHarness(ctx context.Context, c *chat.Chat, selector Selector, runner Run
 	c.RegisterControl("/help", h.handleHelp)
 	c.RegisterControl("/model", h.handleModel)
 	c.RegisterControl("/variants", h.handleVariants)
+	c.RegisterControl("/compact", h.handleCompaction)
 
 	return h, nil
 }
@@ -186,5 +187,9 @@ func (h *Harness) handleVariants(ctx context.Context, c *chat.Chat, args string)
 		}
 	}
 
+	return chat.ControlResult{}, nil
+}
+
+func (h *Harness) handleCompaction(ctx context.Context, c *chat.Chat, args string) (chat.ControlResult, error) {
 	return chat.ControlResult{}, nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -133,7 +134,12 @@ type fakeRunner struct {
 }
 
 func (f *fakeRunner) Run(ctx context.Context) error {
-	return f.runErr
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	default:
+		return f.runErr
+	}
 }
 
 func newHarnessWithRegistry(t *testing.T, provider llm.Provider, registry *tool.Registry) *Harness {
@@ -824,4 +830,44 @@ func TestHarnessHandleData_UsesReasoningEffort(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, llmStub.requests, 1)
 	require.Equal(t, llm.ReasoningEffort("high"), llmStub.requests[0].ReasoningEffort)
+}
+
+func TestHarnessRun_ReturnsRunnerError(t *testing.T) {
+	h := newHarnessWithStub(t, testRegistry(defaultToolNames()...), "ok")
+	h.runner = &fakeRunner{runErr: fmt.Errorf("run failed")}
+
+	err := h.Run(context.Background())
+
+	require.EqualError(t, err, "run failed")
+}
+
+func TestHarnessHandleCompaction_NoQuit(t *testing.T) {
+	h := newHarnessWithStub(t, testRegistry(defaultToolNames()...), "ok")
+
+	result, err := h.handleCompaction(context.Background(), newTestChat(), "")
+
+	require.NoError(t, err)
+	assert.False(t, result.ShouldQuit)
+}
+
+func TestHarnessHandleVariants_NilSelector(t *testing.T) {
+	llmStub := newReasoningProvider(llm.ReasoningOptions{
+		Efforts: []llm.ReasoningEffort{llm.ReasoningEffort("low"), llm.ReasoningEffort("high")},
+		Default: llm.ReasoningEffort("low"),
+	})
+	h := newHarnessWithRegistry(t, llmStub, testRegistry(defaultToolNames()...))
+	h.selector = nil
+	c := newTestChat()
+
+	_, err := h.handleVariants(context.Background(), c, "")
+
+	require.NoError(t, err)
+	require.Len(t, c.Messages(), 1)
+	assert.Contains(t, c.Messages()[0].Content, "Selection UI unavailable")
+}
+
+func TestTruncateForDisplay_LongString(t *testing.T) {
+	out := truncateForDisplay(strings.Repeat("a", maxToolResultDisplay+1))
+
+	assert.Contains(t, out, "(truncated)")
 }

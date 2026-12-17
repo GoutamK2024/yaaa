@@ -1,0 +1,57 @@
+package harness
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"ai_agent/harness/chat"
+	"ai_agent/harness/llm"
+	toolspkg "ai_agent/harness/tools"
+	"ai_agent/harness/ui"
+)
+
+type StartOptions struct {
+	SystemPrompt string
+	Registry     *toolspkg.Registry
+	Runner       Runner
+}
+
+func Start(ctx context.Context, opts StartOptions, provider llm.Provider) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	setupSignalHandler(cancel)
+
+	h, err := buildHarness(ctx, opts, provider)
+	if err != nil {
+		return err
+	}
+	return h.Run(ctx)
+}
+
+func buildHarness(ctx context.Context, opts StartOptions, provider llm.Provider) (*Harness, error) {
+	queue := ui.NewEventQueue(64)
+	c := chat.New(queue.Emit)
+	rootModel := ui.NewRootModel(queue, c.ProcessInput)
+
+	runner := opts.Runner
+	selector := rootModel
+
+	h, err := NewHarness(ctx, c, selector, runner, provider, opts.Registry, opts.SystemPrompt)
+	if err != nil {
+		return nil, fmt.Errorf("initializing harness: %w", err)
+	}
+	return h, nil
+}
+
+func setupSignalHandler(cancel context.CancelFunc) {
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		cancel()
+	}()
+}

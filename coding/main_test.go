@@ -7,7 +7,10 @@ import (
 )
 
 func TestCreateRegistry_IncludesListFiles(t *testing.T) {
-	r := createRegistry()
+	r, err := createRegistry()
+	if err != nil {
+		t.Fatalf("createRegistry failed: %v", err)
+	}
 
 	_, ok := r.Get("list_files")
 
@@ -15,7 +18,10 @@ func TestCreateRegistry_IncludesListFiles(t *testing.T) {
 }
 
 func TestCreateRegistry_IncludesReadFile(t *testing.T) {
-	r := createRegistry()
+	r, err := createRegistry()
+	if err != nil {
+		t.Fatalf("createRegistry failed: %v", err)
+	}
 
 	_, ok := r.Get("read_file")
 
@@ -23,7 +29,10 @@ func TestCreateRegistry_IncludesReadFile(t *testing.T) {
 }
 
 func TestCreateRegistry_IncludesWriteFile(t *testing.T) {
-	r := createRegistry()
+	r, err := createRegistry()
+	if err != nil {
+		t.Fatalf("createRegistry failed: %v", err)
+	}
 
 	_, ok := r.Get("write_file")
 
@@ -31,7 +40,10 @@ func TestCreateRegistry_IncludesWriteFile(t *testing.T) {
 }
 
 func TestCreateRegistry_IncludesTestRunner(t *testing.T) {
-	r := createRegistry()
+	r, err := createRegistry()
+	if err != nil {
+		t.Fatalf("createRegistry failed: %v", err)
+	}
 
 	_, ok := r.Get("test_runner")
 

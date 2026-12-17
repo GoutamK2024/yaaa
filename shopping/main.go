@@ -9,9 +9,14 @@ import (
 )
 
 func main() {
-	err := harness.Start(harness.StartOptions{
+	registry, err := createRegistry()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error creating registry: %v\n", err)
+		os.Exit(1)
+	}
+	err = harness.Start(harness.StartOptions{
 		SystemPrompt: SystemPrompt,
-		Registry:     createRegistry(),
+		Registry:     registry,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
@@ -19,6 +24,7 @@ func main() {
 	}
 }
 
-func createRegistry() *toolspkg.Registry {
-	return toolspkg.NewRegistry()
+func createRegistry() (*toolspkg.Registry, error) {
+	registry := toolspkg.NewRegistry()
+	return registry, nil
 }

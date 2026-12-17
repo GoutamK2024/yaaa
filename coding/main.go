@@ -10,9 +10,14 @@ import (
 )
 
 func main() {
-	err := harness.Start(harness.StartOptions{
+	registry, err := createRegistry()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error creating registry: %v\n", err)
+		os.Exit(1)
+	}
+	err = harness.Start(harness.StartOptions{
 		SystemPrompt: SystemPrompt,
-		Registry:     createRegistry(),
+		Registry:     registry,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
@@ -20,11 +25,19 @@ func main() {
 	}
 }
 
-func createRegistry() *toolspkg.Registry {
+func createRegistry() (*toolspkg.Registry, error) {
 	registry := toolspkg.NewRegistry()
-	_ = registry.Register(tools.NewList())
-	_ = registry.Register(tools.NewReadFile())
-	_ = registry.Register(tools.NewWriteFile())
-	_ = registry.Register(tools.NewTestRunner())
-	return registry
+	if err := registry.Register(tools.NewList()); err != nil {
+		return nil, err
+	}
+	if err := registry.Register(tools.NewReadFile()); err != nil {
+		return nil, err
+	}
+	if err := registry.Register(tools.NewWriteFile()); err != nil {
+		return nil, err
+	}
+	if err := registry.Register(tools.NewTestRunner()); err != nil {
+		return nil, err
+	}
+	return registry, nil
 }

@@ -7,7 +7,10 @@ import (
 )
 
 func TestCreateRegistry_StartsEmpty(t *testing.T) {
-	r := createRegistry()
+	r, err := createRegistry()
+	if err != nil {
+		t.Fatalf("createRegistry failed: %v", err)
+	}
 
 	descriptors := r.GetAllDescriptors()
 

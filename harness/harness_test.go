@@ -134,7 +134,12 @@ type fakeRunner struct {
 }
 
 func (f *fakeRunner) Run(ctx context.Context) error {
-	return f.runErr
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	default:
+		return f.runErr
+	}
 }
 
 func newHarnessWithRegistry(t *testing.T, provider llm.Provider, registry *tool.Registry) *Harness {

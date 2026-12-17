@@ -2,7 +2,6 @@ package harness
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -17,34 +16,28 @@ func TestBuildHarness_ReturnsHarness(t *testing.T) {
 }
 
 func TestBuildHarness_ProviderErrorReturnsError(t *testing.T) {
-	provider := &errorReasoningOptionsProvider{err: errors.New("provider error")}
+	provider := &errorReasoningOptionsProvider{err: assert.AnError}
 
 	_, err := buildHarness(context.Background(), StartOptions{Registry: testRegistry()}, provider)
 
 	require.Error(t, err)
 }
 
-func TestCreateLLM_MissingAPIKeyReturnsError(t *testing.T) {
-	t.Setenv("SARVAM_API_KEY", "")
-
-	_, err := createLLM()
-
-	require.Error(t, err)
-}
-
-func TestCreateLLM_WithAPIKeyReturnsProvider(t *testing.T) {
-	t.Setenv("SARVAM_API_KEY", "test-key")
-
-	provider, err := createLLM()
+func TestStart_Success(t *testing.T) {
+	provider := &stubProvider{response: "ok"}
+	runner := &fakeRunner{}
+	err := Start(context.Background(), StartOptions{Registry: testRegistry(), Runner: runner}, provider)
 
 	require.NoError(t, err)
-	assert.NotNil(t, provider)
 }
 
-func TestStart_MissingAPIKeyReturnsError(t *testing.T) {
-	t.Setenv("SARVAM_API_KEY", "")
+func TestStart_ContextCanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
 
-	err := Start(StartOptions{Registry: testRegistry()})
+	provider := &stubProvider{response: "ok"}
+	runner := &fakeRunner{}
+	err := Start(ctx, StartOptions{Registry: testRegistry(), Runner: runner}, provider)
 
-	require.Error(t, err)
+	assert.ErrorIs(t, err, context.Canceled)
 }

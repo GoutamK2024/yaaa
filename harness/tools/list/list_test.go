@@ -1,4 +1,4 @@
-package tools
+package list
 
 import (
 	"encoding/json"
@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	toolpkg "ai_agent/harness/tools"
+	"ai_agent/harness/tools"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -160,7 +160,7 @@ func TestFileList_Execute_ListFilesReturnsAllEntries(t *testing.T) {
 }
 
 func TestFileList_ImplementsToolInterface(t *testing.T) {
-	var _ toolpkg.Tool = newFileListTool()
+	var _ tools.Tool = newFileListTool()
 }
 
 func TestFileList_Execute_BlankPathReturnsError(t *testing.T) {

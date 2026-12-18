@@ -1,6 +1,10 @@
-package tool
+package tools
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"ai_agent/harness/tools/validate"
+)
 
 type Descriptor struct {
 	Name        string
@@ -16,4 +20,9 @@ type Tool interface {
 	Name() string
 	Description() Descriptor
 	Execute(json.RawMessage) (ToolResult, error)
+}
+
+// ValidateArgs validates tool arguments against a JSON schema.
+func ValidateArgs(schema json.RawMessage, args json.RawMessage) error {
+	return validate.ValidateArgs(schema, args)
 }

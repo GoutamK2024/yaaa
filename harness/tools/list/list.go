@@ -1,11 +1,11 @@
-package tools
+package list
 
 import (
 	"encoding/json"
 	"errors"
 	"os"
 
-	toolpkg "ai_agent/harness/tools"
+	"ai_agent/harness/tools"
 )
 
 const listFilesSchema = `{
@@ -30,8 +30,8 @@ func (l FileList) Name() string {
 	return "list_files"
 }
 
-func (l FileList) Description() toolpkg.Descriptor {
-	return toolpkg.Descriptor{
+func (l FileList) Description() tools.Descriptor {
+	return tools.Descriptor{
 		Name:        l.Name(),
 		Description: "List files in a directory",
 		InputSchema: json.RawMessage(listFilesSchema),
@@ -43,30 +43,30 @@ type fileQuery struct {
 	err  error
 }
 
-func (l FileList) Execute(cmd json.RawMessage) (toolpkg.ToolResult, error) {
-	if err := toolpkg.ValidateArgs(json.RawMessage(listFilesSchema), cmd); err != nil {
-		return toolpkg.ToolResult{}, err
+func (l FileList) Execute(cmd json.RawMessage) (tools.ToolResult, error) {
+	if err := tools.ValidateArgs(json.RawMessage(listFilesSchema), cmd); err != nil {
+		return tools.ToolResult{}, err
 	}
 
 	var args struct {
 		Path string `json:"path"`
 	}
 	if err := json.Unmarshal(cmd, &args); err != nil {
-		return toolpkg.ToolResult{}, err
+		return tools.ToolResult{}, err
 	}
 	if args.Path == "" {
-		return toolpkg.ToolResult{}, errors.New("path is required")
+		return tools.ToolResult{}, errors.New("path is required")
 	}
 
 	files, err := (&fileQuery{path: args.Path}).
 		requireDir().
 		execute()
 	if err != nil {
-		return toolpkg.ToolResult{}, err
+		return tools.ToolResult{}, err
 	}
 
 	result, _ := json.Marshal(map[string]any{"files": files})
-	return toolpkg.ToolResult{Content: string(result)}, nil
+	return tools.ToolResult{Content: string(result)}, nil
 }
 
 func (q *fileQuery) requireDir() *fileQuery {

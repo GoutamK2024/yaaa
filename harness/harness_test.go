@@ -13,6 +13,7 @@ import (
 	"ai_agent/harness/chat"
 	"ai_agent/harness/llm"
 	"ai_agent/harness/tools"
+	"ai_agent/harness/tools/registry"
 )
 
 type stubProvider struct {
@@ -91,16 +92,16 @@ func (f fakeTool) Name() string {
 	return f.name
 }
 
-func (f fakeTool) Description() tool.Descriptor {
-	return tool.Descriptor{Name: f.name}
+func (f fakeTool) Description() tools.Descriptor {
+	return tools.Descriptor{Name: f.name}
 }
 
-func (f fakeTool) Execute(json.RawMessage) (tool.ToolResult, error) {
-	return tool.ToolResult{}, nil
+func (f fakeTool) Execute(json.RawMessage) (tools.ToolResult, error) {
+	return tools.ToolResult{}, nil
 }
 
-func testRegistry(toolNames ...string) *tool.Registry {
-	registry := tool.NewRegistry()
+func testRegistry(toolNames ...string) *registry.Registry {
+	registry := registry.NewRegistry()
 	for _, name := range toolNames {
 		_ = registry.Register(fakeTool{name: name})
 	}
@@ -142,11 +143,11 @@ func (f *fakeRunner) Run(ctx context.Context) error {
 	}
 }
 
-func newHarnessWithRegistry(t *testing.T, provider llm.Provider, registry *tool.Registry) *Harness {
+func newHarnessWithRegistry(t *testing.T, provider llm.Provider, registry *registry.Registry) *Harness {
 	return newHarnessWithRegistryAndPrompt(t, provider, registry, "")
 }
 
-func newHarnessWithRegistryAndPrompt(t *testing.T, provider llm.Provider, registry *tool.Registry, systemPrompt string) *Harness {
+func newHarnessWithRegistryAndPrompt(t *testing.T, provider llm.Provider, registry *registry.Registry, systemPrompt string) *Harness {
 	c := newTestChat()
 	selector := &fakeSelectionUI{}
 	runner := &fakeRunner{}
@@ -155,7 +156,7 @@ func newHarnessWithRegistryAndPrompt(t *testing.T, provider llm.Provider, regist
 	return h
 }
 
-func newHarnessWithStub(t *testing.T, registry *tool.Registry, response string) *Harness {
+func newHarnessWithStub(t *testing.T, registry *registry.Registry, response string) *Harness {
 	return newHarnessWithRegistryAndPrompt(t, &stubProvider{response: response}, registry, "")
 }
 
@@ -642,16 +643,16 @@ func (e errorTool) Name() string {
 	return e.name
 }
 
-func (e errorTool) Description() tool.Descriptor {
-	return tool.Descriptor{Name: e.name}
+func (e errorTool) Description() tools.Descriptor {
+	return tools.Descriptor{Name: e.name}
 }
 
-func (e errorTool) Execute(json.RawMessage) (tool.ToolResult, error) {
-	return tool.ToolResult{}, errTestLLM
+func (e errorTool) Execute(json.RawMessage) (tools.ToolResult, error) {
+	return tools.ToolResult{}, errTestLLM
 }
 
 func TestHarnessHandleData_ToolExecutionError(t *testing.T) {
-	registry := tool.NewRegistry()
+	registry := registry.NewRegistry()
 	_ = registry.Register(errorTool{name: "tool1"})
 
 	llmStub := newToolCallingProvider("tool1", "I'll use a tool", "Tool result processed", "call-1", `{}`)

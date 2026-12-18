@@ -1,10 +1,10 @@
-package tools
+package read_file
 
 import (
 	"encoding/json"
 	"os"
 
-	toolpkg "ai_agent/harness/tools"
+	"ai_agent/harness/tools"
 )
 
 const readFileSchema = `{
@@ -29,33 +29,33 @@ func (r ReadFile) Name() string {
 	return "read_file"
 }
 
-func (r ReadFile) Description() toolpkg.Descriptor {
-	return toolpkg.Descriptor{
+func (r ReadFile) Description() tools.Descriptor {
+	return tools.Descriptor{
 		Name:        r.Name(),
 		Description: "Read contents of a file",
 		InputSchema: json.RawMessage(readFileSchema),
 	}
 }
 
-func (r ReadFile) Execute(cmd json.RawMessage) (toolpkg.ToolResult, error) {
-	if err := toolpkg.ValidateArgs(json.RawMessage(readFileSchema), cmd); err != nil {
-		return toolpkg.ToolResult{}, err
+func (r ReadFile) Execute(cmd json.RawMessage) (tools.ToolResult, error) {
+	if err := tools.ValidateArgs(json.RawMessage(readFileSchema), cmd); err != nil {
+		return tools.ToolResult{}, err
 	}
 
 	var args struct {
 		Path string `json:"path"`
 	}
 	if err := json.Unmarshal(cmd, &args); err != nil {
-		return toolpkg.ToolResult{}, err
+		return tools.ToolResult{}, err
 	}
 
 	content, err := os.ReadFile(args.Path)
 	if err != nil {
-		return toolpkg.ToolResult{}, err
+		return tools.ToolResult{}, err
 	}
 
 	result, _ := json.Marshal(map[string]any{
 		"content": string(content),
 	})
-	return toolpkg.ToolResult{Content: string(result)}, nil
+	return tools.ToolResult{Content: string(result)}, nil
 }

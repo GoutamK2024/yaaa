@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"os"
 
-	"ai_agent/coding/tools"
 	"ai_agent/harness"
 	"ai_agent/harness/llm"
-	toolspkg "ai_agent/harness/tools"
+	"ai_agent/harness/tools/list"
+	"ai_agent/harness/tools/read_file"
+	"ai_agent/harness/tools/registry"
+	"ai_agent/harness/tools/test_runner"
+	"ai_agent/harness/tools/write_file"
 	"ai_agent/llm/sarvam"
 
 	"github.com/joho/godotenv"
@@ -41,18 +44,18 @@ func main() {
 	}
 }
 
-func createRegistry() (*toolspkg.Registry, error) {
-	registry := toolspkg.NewRegistry()
-	if err := registry.Register(tools.NewList()); err != nil {
+func createRegistry() (*registry.Registry, error) {
+	registry := registry.NewRegistry()
+	if err := registry.Register(list.NewList()); err != nil {
 		return nil, err
 	}
-	if err := registry.Register(tools.NewReadFile()); err != nil {
+	if err := registry.Register(read_file.NewReadFile()); err != nil {
 		return nil, err
 	}
-	if err := registry.Register(tools.NewWriteFile()); err != nil {
+	if err := registry.Register(write_file.NewWriteFile()); err != nil {
 		return nil, err
 	}
-	if err := registry.Register(tools.NewTestRunner()); err != nil {
+	if err := registry.Register(test_runner.NewTestRunner()); err != nil {
 		return nil, err
 	}
 	return registry, nil

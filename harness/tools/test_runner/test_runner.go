@@ -1,10 +1,10 @@
-package tools
+package test_runner
 
 import (
 	"encoding/json"
 	"os/exec"
 
-	toolpkg "ai_agent/harness/tools"
+	"ai_agent/harness/tools"
 )
 
 const testRunnerSchema = `{
@@ -54,17 +54,17 @@ func (t TestRunner) Name() string {
 	return "test_runner"
 }
 
-func (t TestRunner) Description() toolpkg.Descriptor {
-	return toolpkg.Descriptor{
+func (t TestRunner) Description() tools.Descriptor {
+	return tools.Descriptor{
 		Name:        t.Name(),
 		Description: "Run Go tests and return results",
 		InputSchema: json.RawMessage(testRunnerSchema),
 	}
 }
 
-func (t TestRunner) Execute(cmd json.RawMessage) (toolpkg.ToolResult, error) {
-	if err := toolpkg.ValidateArgs(json.RawMessage(testRunnerSchema), cmd); err != nil {
-		return toolpkg.ToolResult{}, err
+func (t TestRunner) Execute(cmd json.RawMessage) (tools.ToolResult, error) {
+	if err := tools.ValidateArgs(json.RawMessage(testRunnerSchema), cmd); err != nil {
+		return tools.ToolResult{}, err
 	}
 
 	var args struct {
@@ -73,7 +73,7 @@ func (t TestRunner) Execute(cmd json.RawMessage) (toolpkg.ToolResult, error) {
 		Timeout string `json:"timeout"`
 	}
 	if err := json.Unmarshal(cmd, &args); err != nil {
-		return toolpkg.ToolResult{}, err
+		return tools.ToolResult{}, err
 	}
 
 	pkg := args.Package
@@ -104,5 +104,5 @@ func (t TestRunner) Execute(cmd json.RawMessage) (toolpkg.ToolResult, error) {
 	}
 
 	resultJSON, _ := json.Marshal(result)
-	return toolpkg.ToolResult{Content: string(resultJSON)}, nil
+	return tools.ToolResult{Content: string(resultJSON)}, nil
 }

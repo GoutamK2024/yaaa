@@ -1,4 +1,4 @@
-package tools
+package test_runner
 
 import (
 	"encoding/json"
@@ -95,7 +95,7 @@ func TestTestRunner_Description_InputSchemaHasTimeoutProperty(t *testing.T) {
 func TestTestRunner_Execute_Passes(t *testing.T) {
 
 	tr := newTestRunnerTool()
-	cmd := json.RawMessage(`{"package": "ai_agent/harness/tools", "verbose": true}`)
+	cmd := json.RawMessage(`{"package": "ai_agent/harness/tools/list", "verbose": true}`)
 
 	res, err := tr.Execute(cmd)
 

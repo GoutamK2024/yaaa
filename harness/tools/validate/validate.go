@@ -1,4 +1,4 @@
-package tool
+package validate
 
 import (
 	"encoding/json"
@@ -7,6 +7,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
+// ValidateArgs validates tool arguments against a JSON schema.
 func ValidateArgs(schema json.RawMessage, args json.RawMessage) error {
 	var schemaDoc map[string]any
 	if err := json.Unmarshal(schema, &schemaDoc); err != nil {

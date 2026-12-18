@@ -1,9 +1,10 @@
-package tool
+package registry
 
 import (
 	"encoding/json"
 	"testing"
 
+	"ai_agent/harness/tools"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -74,15 +75,15 @@ func TestRegistry_EachToolIsIndependentlyRetrievable(t *testing.T) {
 
 type fakeTool struct {
 	name string
-	desc Descriptor
+	desc tools.Descriptor
 }
 
 func (f fakeTool) Name() string                                { return f.name }
-func (f fakeTool) Description() Descriptor                     { return f.desc }
-func (f fakeTool) Execute(json.RawMessage) (ToolResult, error) { return ToolResult{}, nil }
+func (f fakeTool) Description() tools.Descriptor               { return f.desc }
+func (f fakeTool) Execute(json.RawMessage) (tools.ToolResult, error) { return tools.ToolResult{}, nil }
 
 func fakeToolWithDesc(name string) fakeTool {
-	return fakeTool{name: name, desc: Descriptor{Name: name, Description: name}}
+	return fakeTool{name: name, desc: tools.Descriptor{Name: name, Description: name}}
 }
 
 func emptyRegistry(t *testing.T) *Registry {
@@ -100,12 +101,12 @@ func registryWithTools(t *testing.T, names ...string) *Registry {
 	return newRegistry(t, names...)
 }
 
-func originalTool(name string) Tool {
-	return fakeTool{name: name, desc: Descriptor{Description: "original"}}
+func originalTool(name string) tools.Tool {
+	return fakeTool{name: name, desc: tools.Descriptor{Description: "original"}}
 }
 
-func replacementTool(name string) Tool {
-	return fakeTool{name: name, desc: Descriptor{Description: "replacement"}}
+func replacementTool(name string) tools.Tool {
+	return fakeTool{name: name, desc: tools.Descriptor{Description: "replacement"}}
 }
 
 func newRegistry(t *testing.T, names ...string) *Registry {
@@ -117,7 +118,7 @@ func newRegistry(t *testing.T, names ...string) *Registry {
 	return r
 }
 
-func registerTool(t *testing.T, r *Registry, tool Tool) {
+func registerTool(t *testing.T, r *Registry, tool tools.Tool) {
 	t.Helper()
 	require.NoError(t, r.Register(tool))
 }

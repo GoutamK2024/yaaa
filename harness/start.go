@@ -9,13 +9,13 @@ import (
 
 	"ai_agent/harness/chat"
 	"ai_agent/harness/llm"
-	toolspkg "ai_agent/harness/tools"
+	"ai_agent/harness/tools/registry"
 	"ai_agent/harness/ui"
 )
 
 type StartOptions struct {
 	SystemPrompt string
-	Registry     *toolspkg.Registry
+	Registry     *registry.Registry
 	Runner       Runner
 }
 

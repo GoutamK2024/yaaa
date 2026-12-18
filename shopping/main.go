@@ -7,7 +7,7 @@ import (
 
 	"ai_agent/harness"
 	"ai_agent/harness/llm"
-	toolspkg "ai_agent/harness/tools"
+	"ai_agent/harness/tools/registry"
 	"ai_agent/llm/sarvam"
 
 	"github.com/joho/godotenv"
@@ -40,8 +40,8 @@ func main() {
 	}
 }
 
-func createRegistry() (*toolspkg.Registry, error) {
-	registry := toolspkg.NewRegistry()
+func createRegistry() (*registry.Registry, error) {
+	registry := registry.NewRegistry()
 	return registry, nil
 }
 

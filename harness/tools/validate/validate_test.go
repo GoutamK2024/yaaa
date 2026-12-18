@@ -176,3 +176,53 @@ func TestValidateArgs_InvalidSchemaKeyword(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid tool schema")
 }
+
+func TestValidateArgs_ArgsInvalidJSON(t *testing.T) {
+	schema := json.RawMessage(`{"type": "object", "properties": {"path": {"type": "string"}}, "additionalProperties": false}`)
+	args := json.RawMessage(`{invalid`)
+
+	err := ValidateArgs(schema, args)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid arguments")
+}
+
+func TestValidateArgs_SchemaCompileError(t *testing.T) {
+	schema := json.RawMessage(`{"type": "object", "properties": {"path": {"type": "invalid-type"}}, "additionalProperties": false}`)
+	args := json.RawMessage(`{"path": "test.txt"}`)
+
+	err := ValidateArgs(schema, args)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid tool schema")
+}
+
+func TestValidateArgs_ValidationError(t *testing.T) {
+	schema := json.RawMessage(`{"type": "object", "properties": {"path": {"type": "string", "minLength": 5}}, "additionalProperties": false}`)
+	args := json.RawMessage(`{"path": "ab"}`)
+
+	err := ValidateArgs(schema, args)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid tool arguments")
+}
+
+func TestValidateArgs_AddResourceError(t *testing.T) {
+	schema := json.RawMessage(`{"type": "object", "properties": {"path": {"type": "string"}}, "additionalProperties": false, "$ref": "#/definitions/missing"}`)
+	args := json.RawMessage(`{"path": "test.txt"}`)
+
+	err := ValidateArgs(schema, args)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid tool schema")
+}
+
+func TestValidateArgs_ArgsUnmarshalError(t *testing.T) {
+	schema := json.RawMessage(`{"type": "object", "properties": {"path": {"type": "string"}}, "additionalProperties": false}`)
+	args := json.RawMessage(`not-json`)
+
+	err := ValidateArgs(schema, args)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid arguments")
+}

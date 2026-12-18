@@ -171,6 +171,54 @@ func TestFileList_Execute_BlankPathReturnsError(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestFileList_Execute_JSONUnmarshalError(t *testing.T) {
+	l := newFileListTool()
+
+	_, err := l.Execute(json.RawMessage(`not-json`))
+
+	require.Error(t, err)
+}
+
+func TestFileList_Execute_ValidJSONButUnmarshalFails(t *testing.T) {
+	l := newFileListTool()
+
+	// Valid JSON but path is not a string - will fail unmarshal to struct
+	_, err := l.Execute(json.RawMessage(`{"path": {"nested": "object"}}`))
+
+	require.Error(t, err)
+}
+
+func TestFileList_Execute_StatError(t *testing.T) {
+	l := newFileListTool()
+
+	// Path that will cause stat error (permission denied or non-existent)
+	_, err := l.Execute(json.RawMessage(`{"path": "/nonexistent/path/12345"}`))
+
+	require.Error(t, err)
+}
+
+func TestFileList_Execute_ReadDirError(t *testing.T) {
+	l := newFileListTool()
+
+	// /proc/self/fd may not be readable in some environments, use a file instead
+	tmpFile := filepath.Join(os.TempDir(), "testfile_read_err.txt")
+	require.NoError(t, os.WriteFile(tmpFile, []byte("hello"), 0o644))
+	defer os.Remove(tmpFile)
+
+	_, err := l.Execute(json.RawMessage(`{"path": "` + tmpFile + `"}`))
+
+	require.Error(t, err)
+}
+
+func TestFileList_Execute_UnmarshalError(t *testing.T) {
+	l := newFileListTool()
+
+	// Test actual JSON unmarshal error - invalid syntax
+	_, err := l.Execute(json.RawMessage(`{invalid json`))
+
+	require.Error(t, err)
+}
+
 func newFileListTool() FileList {
 	return NewList()
 }

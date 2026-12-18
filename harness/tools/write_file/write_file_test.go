@@ -196,6 +196,40 @@ func TestWriteFile_Execute_NonExistentDirReturnsError(t *testing.T) {
 	assert.Empty(t, res.Content)
 }
 
+func TestWriteFile_Execute_WriteDirError(t *testing.T) {
+	w := newWriteFileTool()
+
+	tmpDir := t.TempDir()
+	_, err := w.Execute(json.RawMessage(`{"path": "` + tmpDir + `", "content": "test"}`))
+
+	require.Error(t, err)
+}
+
+func TestWriteFile_Execute_JSONUnmarshalError(t *testing.T) {
+	w := newWriteFileTool()
+
+	_, err := w.Execute(json.RawMessage(`not-json`))
+
+	require.Error(t, err)
+}
+
+func TestWriteFile_Execute_ValidJSONButUnmarshalFails(t *testing.T) {
+	w := newWriteFileTool()
+
+	_, err := w.Execute(json.RawMessage(`{"path": "test.txt", "content": {"nested": "object"}}`))
+
+	require.Error(t, err)
+}
+
+func TestWriteFile_Execute_WriteFileError(t *testing.T) {
+	w := newWriteFileTool()
+
+	tmpDir := t.TempDir()
+	_, err := w.Execute(json.RawMessage(`{"path": "` + tmpDir + `", "content": "test"}`))
+
+	require.Error(t, err)
+}
+
 func newWriteFileTool() WriteFile {
 	return NewWriteFile()
 }

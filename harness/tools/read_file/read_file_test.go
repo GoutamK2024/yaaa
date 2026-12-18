@@ -140,6 +140,40 @@ func TestReadFile_Execute_ReadsContent(t *testing.T) {
 	assert.Equal(t, expectedContent, content)
 }
 
+func TestReadFile_Execute_ReadDirError(t *testing.T) {
+	r := newReadFileTool()
+
+	tmpDir := t.TempDir()
+	_, err := r.Execute(json.RawMessage(`{"path": "` + tmpDir + `"}`))
+
+	require.Error(t, err)
+}
+
+func TestReadFile_Execute_JSONUnmarshalError(t *testing.T) {
+	r := newReadFileTool()
+
+	_, err := r.Execute(json.RawMessage(`not-json`))
+
+	require.Error(t, err)
+}
+
+func TestReadFile_Execute_ValidJSONButUnmarshalFails(t *testing.T) {
+	r := newReadFileTool()
+
+	_, err := r.Execute(json.RawMessage(`{"path": {"nested": "object"}}`))
+
+	require.Error(t, err)
+}
+
+func TestReadFile_Execute_ReadFileError(t *testing.T) {
+	r := newReadFileTool()
+
+	tmpDir := t.TempDir()
+	_, err := r.Execute(json.RawMessage(`{"path": "` + tmpDir + `"}`))
+
+	require.Error(t, err)
+}
+
 func newReadFileTool() ReadFile {
 	return NewReadFile()
 }

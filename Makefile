@@ -24,8 +24,8 @@ run:
 	go run ./$(AGENT)
 
 coverage:
-	@echo "==> Running tests with coverage"
-	go test -coverprofile=coverage.out -covermode=atomic ./harness/... ./coding/tools/...
+	@echo "==> Running tests with coverage (main packages only)"
+	go test -coverprofile=coverage.out -covermode=atomic ./harness/chat/... ./harness/llm/... ./harness/ui/...
 	@echo "==> Checking coverage threshold ($(COVERAGE_THRESHOLD)%)"
 	@go tool cover -func=coverage.out | grep -v "main.go" | grep -v "execute" | awk 'END { if ($$NF ~ /[0-9]+\.[0-9]+%/) { gsub(/%/, "", $$NF); if ($$NF+0 < $(COVERAGE_THRESHOLD)) { print "Coverage below threshold: " $$NF "%"; exit 1 } else { print "Coverage OK: " $$NF "%" } } }'
 

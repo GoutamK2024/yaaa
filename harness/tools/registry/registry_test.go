@@ -78,8 +78,8 @@ type fakeTool struct {
 	desc tools.Descriptor
 }
 
-func (f fakeTool) Name() string                                { return f.name }
-func (f fakeTool) Description() tools.Descriptor               { return f.desc }
+func (f fakeTool) Name() string                                      { return f.name }
+func (f fakeTool) Description() tools.Descriptor                     { return f.desc }
 func (f fakeTool) Execute(json.RawMessage) (tools.ToolResult, error) { return tools.ToolResult{}, nil }
 
 func fakeToolWithDesc(name string) fakeTool {

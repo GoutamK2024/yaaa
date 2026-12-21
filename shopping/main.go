@@ -46,7 +46,7 @@ func createRegistry() (*registry.Registry, error) {
 }
 
 func createSarvamLLM() (llm.Provider, error) {
-	err := godotenv.Load()
+	err := godotenv.Load("shopping/.env")
 	if err != nil {
 		return nil, err
 	}

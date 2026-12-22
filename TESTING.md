@@ -42,3 +42,21 @@ func TestRegistry_ReturnsToolByName(t *testing.T) {
 - Helpers may provide defaults only for irrelevant fields. Any value that affects behavior or is asserted must be passed as an argument or set explicitly at the call site.
 - Prefer explicit args/builders over opaque fixtures (e.g. `plainTextResponse("Hello! How can I help?")`, `toolDesc("get_weather", ...)`, `historyRequest(userText, toolCallID, toolName, args, toolResult)`), or `DefaultX().WithY(y)` when many defaults exist.
 - A test should be readable without jumping to helper definitions to understand what is being asserted.
+## Integration Tests
+
+Ordinary tests (`go test ./...` or `make test`) use fake LLM providers and do not call external APIs.
+
+Live LLM classifier tests live in `harness/compaction/classifier/integration_test.go` and are gated by the `integration` build tag. They read `SARVAM_API_KEY` from the environment and skip when it is unset. Optionally set `SARVAM_MODEL` to override the default model (`sarvam-105b`).
+
+```bash
+set -a; source coding/.env; set +a
+go test -tags=integration -v ./harness/compaction/classifier -run '^TestIntegration'
+```
+
+or:
+
+```bash
+make test-integration
+```
+
+Never commit credentials or `.env` files.

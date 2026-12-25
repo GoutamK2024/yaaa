@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	toolspkg "ai_agent/harness/tools"
+	toolspkg "github.com/GoutamK2024/yaaa/harness/tools"
 )
 
 type stubProvider struct {

@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"ai_agent/harness/chat"
 	tea "charm.land/bubbletea/v2"
+	"github.com/GoutamK2024/yaaa/harness/chat"
 )
 
 var errTest = errors.New("test error")

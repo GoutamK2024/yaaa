@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"ai_agent/harness/chat"
+	"github.com/GoutamK2024/yaaa/harness/chat"
 )
 
 type turnResult struct {

@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"os"
 
-	"ai_agent/harness"
-	"ai_agent/harness/llm"
-	"ai_agent/harness/tools/registry"
-	"ai_agent/llm/sarvam"
+	"github.com/GoutamK2024/yaaa/harness"
+	"github.com/GoutamK2024/yaaa/harness/llm"
+	"github.com/GoutamK2024/yaaa/harness/tools/registry"
+	"github.com/GoutamK2024/yaaa/llm/sarvam"
 
 	"github.com/joho/godotenv"
 )

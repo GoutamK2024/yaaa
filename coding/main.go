@@ -5,14 +5,14 @@ import (
 	"fmt"
 	"os"
 
-	"ai_agent/harness"
-	"ai_agent/harness/llm"
-	"ai_agent/harness/tools/list"
-	"ai_agent/harness/tools/read_file"
-	"ai_agent/harness/tools/registry"
-	"ai_agent/harness/tools/test_runner"
-	"ai_agent/harness/tools/write_file"
-	"ai_agent/llm/sarvam"
+	"github.com/GoutamK2024/yaaa/harness"
+	"github.com/GoutamK2024/yaaa/harness/llm"
+	"github.com/GoutamK2024/yaaa/harness/tools/list"
+	"github.com/GoutamK2024/yaaa/harness/tools/read_file"
+	"github.com/GoutamK2024/yaaa/harness/tools/registry"
+	"github.com/GoutamK2024/yaaa/harness/tools/test_runner"
+	"github.com/GoutamK2024/yaaa/harness/tools/write_file"
+	"github.com/GoutamK2024/yaaa/llm/sarvam"
 
 	"github.com/joho/godotenv"
 )

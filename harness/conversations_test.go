@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"ai_agent/harness/llm"
+	"github.com/GoutamK2024/yaaa/harness/llm"
 )
 
 func TestMemory_AllMessages(t *testing.T) {

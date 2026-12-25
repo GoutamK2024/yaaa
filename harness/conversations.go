@@ -1,6 +1,6 @@
 package harness
 
-import "ai_agent/harness/llm"
+import "github.com/GoutamK2024/yaaa/harness/llm"
 
 type Conversations struct {
 	messages []llm.Message

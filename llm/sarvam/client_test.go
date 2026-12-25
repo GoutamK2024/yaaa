@@ -74,6 +74,44 @@ func TestClient_NextMessage_SendsCorrectModel(t *testing.T) {
 	_, _ = client.NextMessage(context.Background(), userRequest("hello"))
 }
 
+func TestClient_NextMessage_SendsDefaultMaxTokens(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello! How can I help?"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Equal(t, 4096, req.MaxTokens)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, _ = client.NextMessage(context.Background(), userRequest("hello"))
+}
+
+func TestClient_NextMessage_MapsFinishReasonAndReasoningContent(t *testing.T) {
+	response := plainTextResponse(`{"items":[]}`)
+	response.Choices[0].FinishReason = "stop"
+	response.Choices[0].Message.ReasoningContent = "internal reasoning"
+	url := testServer(t, defaultHandler(t, testHandlerConfig{response: response}))
+	client := New("test-key", WithBaseURL(url))
+
+	resp, err := client.NextMessage(context.Background(), userRequest("compact"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "stop", resp.FinishReason)
+	assert.Equal(t, "internal reasoning", resp.ReasoningContent)
+}
+
+func TestClient_NextMessage_WithMaxTokens_SendsConfiguredLimit(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello! How can I help?"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.Equal(t, 8192, req.MaxTokens)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url), WithMaxTokens(8192))
+	_, _ = client.NextMessage(context.Background(), userRequest("hello"))
+}
+
 func TestClient_NextMessage_SendsUserMessage(t *testing.T) {
 	url := testServer(t, defaultHandler(t, testHandlerConfig{
 		response: plainTextResponse("Hello! How can I help?"),
@@ -844,6 +882,46 @@ func TestClient_NextMessage_OmitsReasoningEffortWhenEmpty(t *testing.T) {
 		ReasoningEffort: "",
 	}
 	_, _ = client.NextMessage(context.Background(), req)
+}
+
+func TestClient_NextMessage_WithResponseSchema_SendsResponseFormat(t *testing.T) {
+	rawSchema := json.RawMessage(`{"type":"object","properties":{"items":{"type":"array"}},"required":["items"],"additionalProperties":false}`)
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse(`{"items":[]}`),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			require.NotNil(t, req.ResponseFormat)
+			assert.Equal(t, "json_schema", req.ResponseFormat.Type)
+			require.NotNil(t, req.ResponseFormat.JSONSchema)
+			assert.Equal(t, "compaction_result", req.ResponseFormat.JSONSchema.Name)
+			assert.Equal(t, "Complete compacted context.", req.ResponseFormat.JSONSchema.Description)
+			assert.True(t, req.ResponseFormat.JSONSchema.Strict)
+			assert.JSONEq(t, string(rawSchema), string(req.ResponseFormat.JSONSchema.Schema))
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	req := userRequest("hello")
+	req.ResponseSchema = &llm.ResponseSchema{
+		Name:        "compaction_result",
+		Description: "Complete compacted context.",
+		Schema:      rawSchema,
+		Strict:      true,
+	}
+	_, err := client.NextMessage(context.Background(), req)
+
+	require.NoError(t, err)
+}
+
+func TestClient_NextMessage_OmitsResponseFormatWhenNoSchema(t *testing.T) {
+	url := testServer(t, defaultHandler(t, testHandlerConfig{
+		response: plainTextResponse("Hello!"),
+		requestChecker: func(r *http.Request, req *chatRequest) {
+			assert.Nil(t, req.ResponseFormat)
+		},
+	}))
+
+	client := New("test-key", WithBaseURL(url))
+	_, _ = client.NextMessage(context.Background(), userRequest("hello"))
 }
 
 func TestClient_NextMessage_OmitsReasoningEffortWhenOff(t *testing.T) {

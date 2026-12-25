@@ -23,6 +23,14 @@ type Request struct {
 	Messages        []Message
 	Tools           []toolpkg.Descriptor
 	ReasoningEffort ReasoningEffort
+	ResponseSchema  *ResponseSchema
+}
+
+type ResponseSchema struct {
+	Name        string
+	Description string
+	Schema      json.RawMessage
+	Strict      bool
 }
 
 type ToolCall struct {
@@ -38,9 +46,11 @@ type Usage struct {
 }
 
 type Response struct {
-	Message   string
-	ToolCalls []ToolCall
-	Usage     Usage
+	Message          string
+	ReasoningContent string
+	FinishReason     string
+	ToolCalls        []ToolCall
+	Usage            Usage
 }
 
 type ReasoningOptions struct {

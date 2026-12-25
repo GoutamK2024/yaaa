@@ -10,20 +10,34 @@ import (
 )
 
 type chatRequest struct {
-	Model           string        `json:"model"`
-	Messages        []chatMessage `json:"messages"`
-	Tools           []chatTool    `json:"tools,omitempty"`
-	ToolChoice      string        `json:"tool_choice,omitempty"`
-	MaxTokens       int           `json:"max_tokens,omitempty"`
-	Temperature     float64       `json:"temperature,omitempty"`
-	ReasoningEffort string        `json:"reasoning_effort,omitempty"`
+	Model           string          `json:"model"`
+	Messages        []chatMessage   `json:"messages"`
+	Tools           []chatTool      `json:"tools,omitempty"`
+	ToolChoice      string          `json:"tool_choice,omitempty"`
+	MaxTokens       int             `json:"max_tokens,omitempty"`
+	Temperature     float64         `json:"temperature,omitempty"`
+	ReasoningEffort string          `json:"reasoning_effort,omitempty"`
+	ResponseFormat  *responseFormat `json:"response_format,omitempty"`
+}
+
+type responseFormat struct {
+	Type       string          `json:"type"`
+	JSONSchema *jsonSchemaSpec `json:"json_schema,omitempty"`
+}
+
+type jsonSchemaSpec struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Schema      json.RawMessage `json:"schema"`
+	Strict      bool            `json:"strict,omitempty"`
 }
 
 type chatMessage struct {
-	Role       string         `json:"role"`
-	Content    string         `json:"content,omitempty"`
-	ToolCalls  []chatToolCall `json:"tool_calls,omitempty"`
-	ToolCallID string         `json:"tool_call_id,omitempty"`
+	Role             string         `json:"role"`
+	Content          string         `json:"content,omitempty"`
+	ReasoningContent string         `json:"reasoning_content,omitempty"`
+	ToolCalls        []chatToolCall `json:"tool_calls,omitempty"`
+	ToolCallID       string         `json:"tool_call_id,omitempty"`
 }
 
 type chatToolCall struct {
@@ -128,13 +142,27 @@ func (c *Client) NextMessage(ctx context.Context, req llm.Request) (llm.Response
 		reasoningEffort = string(req.ReasoningEffort)
 	}
 
+	var responseFormatValue *responseFormat
+	if req.ResponseSchema != nil {
+		responseFormatValue = &responseFormat{
+			Type: "json_schema",
+			JSONSchema: &jsonSchemaSpec{
+				Name:        req.ResponseSchema.Name,
+				Description: req.ResponseSchema.Description,
+				Schema:      append(json.RawMessage(nil), req.ResponseSchema.Schema...),
+				Strict:      req.ResponseSchema.Strict,
+			},
+		}
+	}
+
 	requestBody := chatRequest{
 		Model:           c.model,
 		Messages:        messages,
 		Tools:           tools,
 		ToolChoice:      toolChoice,
-		MaxTokens:       4096,
+		MaxTokens:       c.maxTokens,
 		ReasoningEffort: reasoningEffort,
+		ResponseFormat:  responseFormatValue,
 	}
 
 	var chatResp chatResponse
@@ -171,8 +199,10 @@ func (c *Client) NextMessage(ctx context.Context, req llm.Request) (llm.Response
 	}
 
 	return llm.Response{
-		Message:   content,
-		ToolCalls: toolCalls,
-		Usage:     usage,
+		Message:          content,
+		ReasoningContent: choice.Message.ReasoningContent,
+		FinishReason:     choice.FinishReason,
+		ToolCalls:        toolCalls,
+		Usage:            usage,
 	}, nil
 }

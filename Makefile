@@ -2,7 +2,7 @@ AGENT   ?= coding
 BIN_DIR ?= bin
 COVERAGE_THRESHOLD ?= 95
 
-.PHONY: lint build test test-integration run coverage coverage-report license-check notices
+.PHONY: lint build test test-integration test-integration-compactor run coverage coverage-report license-check notices
 
 lint:
 	@echo "==> Linting"
@@ -22,6 +22,10 @@ test:
 test-integration:
 	@echo "==> Running live LLM integration tests (requires SARVAM_API_KEY)"
 	go test -tags=integration -v ./harness/compaction/classifier -run '^TestIntegration'
+
+test-integration-compactor:
+	@echo "==> Running live LLM compactor integration tests (requires COMPACTOR_INTEGRATION=1 and SARVAM_API_KEY)"
+	COMPACTOR_INTEGRATION=1 go test -v ./coding -run '^TestCompactorIntegration'
 
 run:
 	@echo "==> Running $(AGENT)"

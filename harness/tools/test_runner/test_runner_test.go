@@ -95,7 +95,7 @@ func TestTestRunner_Description_InputSchemaHasTimeoutProperty(t *testing.T) {
 func TestTestRunner_Execute_Passes(t *testing.T) {
 
 	tr := newTestRunnerTool()
-	cmd := json.RawMessage(`{"package": "ai_agent/harness/tools/list", "verbose": true}`)
+	cmd := json.RawMessage(`{"package": "github.com/GoutamK2024/yaaa/harness/tools/list", "verbose": true}`)
 
 	res, err := tr.Execute(cmd)
 
@@ -112,7 +112,7 @@ func TestTestRunner_Execute_DefaultPackage(t *testing.T) {
 
 	tr := newTestRunnerWithFakeCommand(func(name string, args ...string) testCommand {
 		return &fakeCommand{
-			output: []byte("ok  ai_agent/harness/tools  0.001s"),
+			output: []byte("ok  github.com/GoutamK2024/yaaa/harness/tools  0.001s"),
 			err:    nil,
 		}
 	})
@@ -133,11 +133,11 @@ func TestTestRunner_Execute_VerboseFlag(t *testing.T) {
 	tr := newTestRunnerWithFakeCommand(func(name string, args ...string) testCommand {
 		capturedArgs.set(args)
 		return &fakeCommand{
-			output: []byte("ok  ai_agent/harness/tools  0.001s"),
+			output: []byte("ok  github.com/GoutamK2024/yaaa/harness/tools  0.001s"),
 			err:    nil,
 		}
 	})
-	cmd := json.RawMessage(`{"package": "ai_agent/harness/tools", "verbose": true}`)
+	cmd := json.RawMessage(`{"package": "github.com/GoutamK2024/yaaa/harness/tools", "verbose": true}`)
 
 	res, err := tr.Execute(cmd)
 
@@ -155,11 +155,11 @@ func TestTestRunner_Execute_TimeoutFlag(t *testing.T) {
 	tr := newTestRunnerWithFakeCommand(func(name string, args ...string) testCommand {
 		capturedArgs.set(args)
 		return &fakeCommand{
-			output: []byte("ok  ai_agent/harness/tools  0.001s"),
+			output: []byte("ok  github.com/GoutamK2024/yaaa/harness/tools  0.001s"),
 			err:    nil,
 		}
 	})
-	cmd := json.RawMessage(`{"package": "ai_agent/harness/tools", "timeout": "30s"}`)
+	cmd := json.RawMessage(`{"package": "github.com/GoutamK2024/yaaa/harness/tools", "timeout": "30s"}`)
 
 	res, err := tr.Execute(cmd)
 
@@ -224,11 +224,11 @@ func TestTestRunner_Execute_CommandErrorReturnsFailed(t *testing.T) {
 
 	tr := newTestRunnerWithFakeCommand(func(name string, args ...string) testCommand {
 		return &fakeCommand{
-			output: []byte("FAIL  ai_agent/harness/tools  0.001s"),
+			output: []byte("FAIL  github.com/GoutamK2024/yaaa/harness/tools  0.001s"),
 			err:    errors.New("exit status 1"),
 		}
 	})
-	cmd := json.RawMessage(`{"package": "ai_agent/harness/tools"}`)
+	cmd := json.RawMessage(`{"package": "github.com/GoutamK2024/yaaa/harness/tools"}`)
 
 	res, err := tr.Execute(cmd)
 

@@ -3,7 +3,7 @@ package tools
 import (
 	"encoding/json"
 
-	"ai_agent/harness/tools/validate"
+	"github.com/GoutamK2024/yaaa/harness/tools/validate"
 )
 
 type Descriptor struct {

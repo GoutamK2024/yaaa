@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"ai_agent/harness/llm"
-	toolspkg "ai_agent/harness/tools"
+	"github.com/GoutamK2024/yaaa/harness/llm"
+	toolspkg "github.com/GoutamK2024/yaaa/harness/tools"
 )
 
 func TestClient_NextMessage_SendsCorrectMethod(t *testing.T) {

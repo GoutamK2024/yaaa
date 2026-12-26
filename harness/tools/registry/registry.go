@@ -3,7 +3,7 @@ package registry
 import (
 	"fmt"
 
-	"ai_agent/harness/tools"
+	"github.com/GoutamK2024/yaaa/harness/tools"
 )
 
 type Registry struct {

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"ai_agent/harness/llm"
+	"github.com/GoutamK2024/yaaa/harness/llm"
 )
 
 type chatRequest struct {

@@ -3,9 +3,9 @@ package ui
 import (
 	"context"
 
-	"ai_agent/harness/chat"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/GoutamK2024/yaaa/harness/chat"
 )
 
 const promptHeight = 6 // 3 textarea lines + 1 status line + 2 border

@@ -7,10 +7,10 @@ import (
 	"os/signal"
 	"syscall"
 
-	"ai_agent/harness/chat"
-	"ai_agent/harness/llm"
-	"ai_agent/harness/tools/registry"
-	"ai_agent/harness/ui"
+	"github.com/GoutamK2024/yaaa/harness/chat"
+	"github.com/GoutamK2024/yaaa/harness/llm"
+	"github.com/GoutamK2024/yaaa/harness/tools/registry"
+	"github.com/GoutamK2024/yaaa/harness/ui"
 )
 
 type StartOptions struct {

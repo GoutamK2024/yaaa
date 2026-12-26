@@ -3,9 +3,9 @@ package harness
 import (
 	"context"
 
-	"ai_agent/harness/chat"
-	"ai_agent/harness/llm"
-	"ai_agent/harness/tools/registry"
+	"github.com/GoutamK2024/yaaa/harness/chat"
+	"github.com/GoutamK2024/yaaa/harness/llm"
+	"github.com/GoutamK2024/yaaa/harness/tools/registry"
 )
 
 const maxToolResultDisplay = 2000

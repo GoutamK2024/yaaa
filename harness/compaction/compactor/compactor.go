@@ -8,9 +8,11 @@ import (
 	"io"
 	"strings"
 
-	"ai_agent/harness/compaction"
-	"ai_agent/harness/llm"
+	"github.com/GoutamK2024/yaaa/harness/compaction"
+	"github.com/GoutamK2024/yaaa/harness/llm"
 )
+
+const maxValidationAttempts = 3
 
 type Category string
 
@@ -25,18 +27,20 @@ type Item struct {
 func (i Item) Content() string { return i.Text }
 
 type Config struct {
-	Prompt         string
-	ResponseSchema llm.ResponseSchema
-	Categories     []Category
-	Scopes         []Scope
+	Prompt                       string
+	ResponseSchema               llm.ResponseSchema
+	Categories                   []Category
+	Scopes                       []Scope
+	AllowAssistantOnlyProvenance []Category
 }
 
 type Compactor struct {
-	model          llm.Provider
-	prompt         string
-	categories     map[Category]struct{}
-	scopes         map[Scope]struct{}
-	responseSchema llm.ResponseSchema
+	model                        llm.Provider
+	prompt                       string
+	categories                   map[Category]struct{}
+	scopes                       map[Scope]struct{}
+	allowAssistantOnlyProvenance map[Category]struct{}
+	responseSchema               llm.ResponseSchema
 }
 
 var _ compaction.Compactor = (*Compactor)(nil)
@@ -65,12 +69,20 @@ func New(model llm.Provider, cfg Config) (*Compactor, error) {
 	if err != nil {
 		return nil, err
 	}
+	allowAssistantOnly := make(map[Category]struct{}, len(cfg.AllowAssistantOnlyProvenance))
+	for _, category := range cfg.AllowAssistantOnlyProvenance {
+		if _, ok := categories[category]; !ok {
+			return nil, fmt.Errorf("assistant-only provenance category %q is not configured", category)
+		}
+		allowAssistantOnly[category] = struct{}{}
+	}
 	return &Compactor{
-		model:          model,
-		prompt:         cfg.Prompt,
-		categories:     categories,
-		scopes:         scopes,
-		responseSchema: cfg.ResponseSchema,
+		model:                        model,
+		prompt:                       cfg.Prompt,
+		categories:                   categories,
+		scopes:                       scopes,
+		allowAssistantOnlyProvenance: allowAssistantOnly,
+		responseSchema:               cfg.ResponseSchema,
 	}, nil
 }
 
@@ -84,28 +96,40 @@ func (c *Compactor) Compact(ctx context.Context, verified compaction.CompactedCo
 	if err := validateMessages(messages); err != nil {
 		return compaction.CompactedContext{}, err
 	}
+	if len(messages) == 0 && len(verified.Messages) > 0 {
+		return verified, nil
+	}
 
 	input, err := buildInput(verified, messages)
 	if err != nil {
 		return compaction.CompactedContext{}, err
 	}
 
-	response, err := c.model.NextMessage(ctx, llm.Request{
-		Messages: []llm.Message{
-			llm.NewSystemMessage(c.prompt),
-			llm.NewUserMessage(input),
-		},
-		ResponseSchema: &c.responseSchema,
-	})
-	if err != nil {
-		return compaction.CompactedContext{}, fmt.Errorf("calling compactor LLM: %w", err)
-	}
+	var lastValidationErr error
+	for attempt := 0; attempt < maxValidationAttempts; attempt++ {
+		attemptInput := input
+		if lastValidationErr != nil {
+			attemptInput += fmt.Sprintf("\n\n## Validation retry\nYour previous response was invalid: %v\nReturn a corrected JSON response that matches the schema and fixes this error without explanations.", lastValidationErr)
+		}
+		response, err := c.model.NextMessage(ctx, llm.Request{
+			Messages: []llm.Message{
+				llm.NewSystemMessage(c.prompt),
+				llm.NewUserMessage(attemptInput),
+			},
+			ReasoningEffort: llm.ReasoningEffort("none"),
+			ResponseSchema:  &c.responseSchema,
+		})
+		if err != nil {
+			return compaction.CompactedContext{}, fmt.Errorf("calling compactor LLM: %w", err)
+		}
 
-	result, err := c.parseResult(response.Message, verified, messages)
-	if err != nil {
-		return compaction.CompactedContext{}, err
+		result, err := c.parseResult(response.Message, verified, messages)
+		if err == nil {
+			return result, nil
+		}
+		lastValidationErr = err
 	}
-	return result, nil
+	return compaction.CompactedContext{}, lastValidationErr
 }
 
 func buildSet[T ~string](values []T, kind string) (map[T]struct{}, error) {
@@ -240,7 +264,13 @@ func roleOf(message compaction.Message) string {
 }
 
 type rawResult struct {
-	Items *[]rawItem `json:"items"`
+	Items   *[]rawItem   `json:"items"`
+	Removed []rawRemoved `json:"removed"`
+}
+
+type rawRemoved struct {
+	ID     compaction.ContextItemID `json:"id"`
+	Reason string                   `json:"reason"`
 }
 
 type rawItem struct {
@@ -283,6 +313,9 @@ func (c *Compactor) parseResult(raw string, verified compaction.CompactedContext
 	if parsed.Items == nil {
 		return compaction.CompactedContext{}, errors.New("decoding compaction response: missing required field \"items\"")
 	}
+	if len(*parsed.Items) == 0 && hasSubstantiveUserMessage(messages) {
+		return compaction.CompactedContext{}, errors.New("invalid items: empty items array when new user messages contain substantive content")
+	}
 
 	existingByID := make(map[compaction.ContextItemID]compaction.CompactedMessage, len(verified.Messages))
 	existingByKey := make(map[itemKey]compaction.ContextItemID)
@@ -307,12 +340,28 @@ func (c *Compactor) parseResult(raw string, verified compaction.CompactedContext
 			knownOrigins[sourceID] = struct{}{}
 		}
 	}
+	messageRoles := make(map[compaction.MessageID]string, len(messages))
 	for _, message := range messages {
 		knownOrigins[message.ID] = struct{}{}
+		messageRoles[message.ID] = roleOf(message.Message)
+	}
+	removedIDs := make(map[compaction.ContextItemID]struct{}, len(parsed.Removed))
+	for i, removed := range parsed.Removed {
+		if _, ok := existingByID[removed.ID]; !ok {
+			return compaction.CompactedContext{}, fmt.Errorf("invalid removed item %d: unknown existing context item id %q", i, removed.ID)
+		}
+		if _, duplicate := removedIDs[removed.ID]; duplicate {
+			return compaction.CompactedContext{}, fmt.Errorf("invalid removed item %d: duplicate removed context item id %q", i, removed.ID)
+		}
+		if strings.TrimSpace(removed.Reason) == "" {
+			return compaction.CompactedContext{}, fmt.Errorf("invalid removed item %d: empty removal reason for context item id %q", i, removed.ID)
+		}
+		removedIDs[removed.ID] = struct{}{}
 	}
 	usedOutputIDs := make(map[compaction.ContextItemID]struct{}, len(*parsed.Items))
 	outputKeys := make(map[itemKey]struct{}, len(*parsed.Items))
 	outputMessages := make([]compaction.CompactedMessage, 0, len(*parsed.Items))
+	retainedExistingIDs := make(map[compaction.ContextItemID]struct{}, len(verified.Messages))
 	for i, rawItem := range *parsed.Items {
 		category, content, scope := rawItem.Category, rawItem.Content, rawItem.Scope
 		if rawItem.Message != nil {
@@ -359,6 +408,35 @@ func (c *Compactor) parseResult(raw string, verified compaction.CompactedContext
 				}
 			}
 		}
+		if rawItem.Provenance != nil {
+			for _, sourceID := range *rawItem.Provenance {
+				if _, ok := knownOrigins[sourceID]; !ok {
+					return compaction.CompactedContext{}, fmt.Errorf("invalid item %d: unknown provenance message id %q", i, sourceID)
+				}
+			}
+			if _, allowed := c.allowAssistantOnlyProvenance[category]; !allowed {
+				hasKnownUser, hasKnownNonUser := false, false
+				for _, sourceID := range *rawItem.Provenance {
+					role, ok := messageRoles[sourceID]
+					if !ok {
+						continue
+					}
+					if role == "user" {
+						hasKnownUser = true
+					} else {
+						hasKnownNonUser = true
+					}
+				}
+				if hasKnownNonUser && !hasKnownUser {
+					if matched != nil {
+						usedOutputIDs[matched.ID] = struct{}{}
+						retainedExistingIDs[matched.ID] = struct{}{}
+						outputMessages = append(outputMessages, *matched)
+					}
+					continue
+				}
+			}
+		}
 		if matched == nil {
 			id = newContextItemID(reservedIDs)
 		}
@@ -373,14 +451,10 @@ func (c *Compactor) parseResult(raw string, verified compaction.CompactedContext
 		var provenance []compaction.MessageID
 		if matched != nil {
 			provenance = append(provenance, matched.Provenance...)
+			retainedExistingIDs[matched.ID] = struct{}{}
 		}
 		if rawItem.Provenance != nil {
-			for _, sourceID := range *rawItem.Provenance {
-				if _, ok := knownOrigins[sourceID]; !ok {
-					return compaction.CompactedContext{}, fmt.Errorf("invalid item %d: unknown provenance message id %q", i, sourceID)
-				}
-				provenance = append(provenance, sourceID)
-			}
+			provenance = append(provenance, (*rawItem.Provenance)...)
 		}
 
 		outputMessages = append(outputMessages, compaction.CompactedMessage{
@@ -389,7 +463,36 @@ func (c *Compactor) parseResult(raw string, verified compaction.CompactedContext
 			Provenance: dedupeMessageIDs(provenance),
 		})
 	}
+	if len(outputMessages) == 0 && hasSubstantiveUserMessage(messages) {
+		return compaction.CompactedContext{}, errors.New("invalid items: no valid items retained from substantive new user messages")
+	}
+	for id := range removedIDs {
+		if _, retained := retainedExistingIDs[id]; retained {
+			return compaction.CompactedContext{}, fmt.Errorf("invalid removed item: context item id %q is both retained and removed", id)
+		}
+	}
+	for _, existing := range verified.Messages {
+		if _, retained := retainedExistingIDs[existing.ID]; retained {
+			continue
+		}
+		if _, removed := removedIDs[existing.ID]; removed {
+			continue
+		}
+		return compaction.CompactedContext{}, fmt.Errorf("invalid context accounting: existing context item id %q is neither retained nor explicitly removed", existing.ID)
+	}
 	return compaction.CompactedContext{Messages: outputMessages}, nil
+}
+
+func hasSubstantiveUserMessage(messages []compaction.MessageWithID) bool {
+	for _, message := range messages {
+		if roleOf(message.Message) != "user" {
+			continue
+		}
+		if len(strings.Fields(message.Message.Content())) >= 4 {
+			return true
+		}
+	}
+	return false
 }
 
 func newContextItemID(reserved map[compaction.ContextItemID]struct{}) compaction.ContextItemID {

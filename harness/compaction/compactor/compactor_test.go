@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"ai_agent/harness/compaction"
-	"ai_agent/harness/llm"
+	"github.com/GoutamK2024/yaaa/harness/compaction"
+	"github.com/GoutamK2024/yaaa/harness/llm"
 )
 
 func TestNew_AcceptsValidConfig(t *testing.T) {
@@ -39,6 +39,7 @@ func TestNew_RejectsInvalidConfig(t *testing.T) {
 		{name: "no scopes", model: &fakeLLM{}, cfg: testConfigWith(func(c *Config) { c.Scopes = nil })},
 		{name: "blank scope", model: &fakeLLM{}, cfg: testConfigWith(func(c *Config) { c.Scopes = []Scope{"local", " "} })},
 		{name: "duplicate scope", model: &fakeLLM{}, cfg: testConfigWith(func(c *Config) { c.Scopes = []Scope{"local", "local"} })},
+		{name: "unconfigured assistant-only provenance category", model: &fakeLLM{}, cfg: testConfigWith(func(c *Config) { c.AllowAssistantOnlyProvenance = []Category{"Missing"} })},
 	}
 
 	for _, tt := range tests {
@@ -103,6 +104,95 @@ func TestCompact_PreservesIncomingProvenance(t *testing.T) {
 	assert.Equal(t, []compaction.MessageID{"m1", "m2"}, result.Messages[0].Provenance)
 }
 
+func TestCompact_OmitsAssistantOnlyProvenanceForUserCategory(t *testing.T) {
+	model := &fakeLLM{response: llm.Response{Message: `{"items":[
+		{"id":null,"category":"Rule","content":"must be concise","scope":"global","provenance":["m1"]}
+	]}`}}
+	c := newTestCompactor(t, model)
+
+	result, err := c.Compact(context.Background(), compaction.CompactedContext{}, []compaction.MessageWithID{
+		{ID: "m1", Message: llm.NewAssistantMessage("you must be concise")},
+	})
+
+	require.NoError(t, err)
+	assert.Empty(t, result.Messages)
+	assert.Len(t, model.requests, 1)
+}
+
+func TestCompact_AllowsConfiguredAssistantOnlyProvenanceCategory(t *testing.T) {
+	model := &fakeLLM{response: llm.Response{Message: `{"items":[
+		{"id":null,"category":"Note","content":"needs review","scope":"local","provenance":["m1"]}
+	]}`}}
+	c, err := New(model, testConfigWith(func(cfg *Config) {
+		cfg.AllowAssistantOnlyProvenance = []Category{"Note"}
+	}))
+	require.NoError(t, err)
+
+	result, err := c.Compact(context.Background(), compaction.CompactedContext{}, []compaction.MessageWithID{
+		{ID: "m1", Message: llm.NewAssistantMessage("you might review this")},
+	})
+
+	require.NoError(t, err)
+	require.Len(t, result.Messages, 1)
+	assert.Equal(t, []compaction.MessageID{"m1"}, result.Messages[0].Provenance)
+}
+
+func TestCompact_RetriesAssistantOnlyProvenanceWithUserEvidence(t *testing.T) {
+	model := &fakeLLM{responses: []llm.Response{
+		{Message: `{"items":[
+			{"id":null,"category":"Rule","content":"must be concise","scope":"global","provenance":["m1"]}
+		]}`},
+		{Message: `{"items":[
+			{"id":null,"category":"Rule","content":"must be concise","scope":"global","provenance":["m2"]}
+		]}`},
+	}}
+	c := newTestCompactor(t, model)
+
+	result, err := c.Compact(context.Background(), compaction.CompactedContext{}, []compaction.MessageWithID{
+		{ID: "m1", Message: llm.NewAssistantMessage("you must be concise")},
+		{ID: "m2", Message: llm.NewUserMessage("please be concise in all answers")},
+	})
+
+	require.NoError(t, err)
+	require.Len(t, model.requests, 2)
+	require.Len(t, result.Messages, 1)
+	assert.Equal(t, []compaction.MessageID{"m2"}, result.Messages[0].Provenance)
+	assert.Contains(t, model.requests[1].Messages[1].Content(), "no valid items retained")
+}
+
+func TestCompact_RetriesEmptyItemsWhenUserMessageIsSubstantive(t *testing.T) {
+	model := &fakeLLM{responses: []llm.Response{
+		{Message: `{"items":[]}`},
+		{Message: `{"items":[
+			{"id":null,"category":"Rule","content":"must be concise","scope":"global","provenance":["m1"]}
+		]}`},
+	}}
+	c := newTestCompactor(t, model)
+
+	result, err := c.Compact(context.Background(), compaction.CompactedContext{}, []compaction.MessageWithID{
+		{ID: "m1", Message: llm.NewUserMessage("this is important information to retain")},
+	})
+
+	require.NoError(t, err)
+	require.Len(t, model.requests, 2)
+	require.Len(t, result.Messages, 1)
+	assert.Contains(t, model.requests[1].Messages[1].Content(), "empty items array")
+}
+
+func TestCompact_AllowsEmptyItemsForFillerUserMessages(t *testing.T) {
+	model := &fakeLLM{response: llm.Response{Message: `{"items":[]}`}}
+	c := newTestCompactor(t, model)
+
+	result, err := c.Compact(context.Background(), compaction.CompactedContext{}, []compaction.MessageWithID{
+		{ID: "m1", Message: llm.NewUserMessage("Hi")},
+		{ID: "m2", Message: llm.NewUserMessage("Thanks")},
+	})
+
+	require.NoError(t, err)
+	assert.Empty(t, result.Messages)
+	assert.Len(t, model.requests, 1)
+}
+
 func TestCompact_OneMessageCanSupportMultipleCompactedMessages(t *testing.T) {
 	model := &fakeLLM{response: llm.Response{Message: `{"items":[
 		{"category":"Rule","content":"must be concise","scope":"global","provenance":["m1"]},
@@ -142,7 +232,7 @@ func TestCompact_ExistingProvenanceSurvivesSubsequentCompaction(t *testing.T) {
 func TestCompact_MergingExistingItemsCombinesProvenance(t *testing.T) {
 	model := &fakeLLM{response: llm.Response{Message: `{"items":[
 		{"id":"ctx-1","category":"Rule","content":"be concise and clear","scope":"global","provenance":["m2","m3"]}
-	]}`}}
+	],"removed":[{"id":"ctx-2","reason":"merged into ctx-1"}]}`}}
 	c := newTestCompactor(t, model)
 	verified := compaction.CompactedContext{Messages: []compaction.CompactedMessage{
 		{ID: "ctx-1", Message: Item{Category: "Rule", Text: "be concise", Scope: "global"}, Provenance: []compaction.MessageID{"m1"}},
@@ -203,6 +293,69 @@ func TestCompact_UnrelatedItemRetainsIdentityAndProvenance(t *testing.T) {
 	assert.Equal(t, Item{Category: "Note", Text: "hello", Scope: "local"}, result.Messages[1].Message)
 }
 
+func TestCompact_NoNewMessagesReturnsExistingContextUnchanged(t *testing.T) {
+	model := &fakeLLM{err: errors.New("model must not be called")}
+	c := newTestCompactor(t, model)
+	verified := compaction.CompactedContext{Messages: []compaction.CompactedMessage{
+		{ID: "ctx-1", Message: Item{Category: "Rule", Text: "must be concise", Scope: "global"}, Provenance: []compaction.MessageID{"m1"}},
+		{ID: "ctx-2", Message: Item{Category: "Note", Text: "keep me", Scope: "local"}, Provenance: []compaction.MessageID{"m2"}},
+	}}
+
+	result, err := c.Compact(context.Background(), verified, nil)
+
+	require.NoError(t, err)
+	assert.Equal(t, verified, result)
+	assert.Empty(t, model.requests)
+}
+
+func TestCompact_RetriesValidationFailureThenSucceeds(t *testing.T) {
+	model := &fakeLLM{responses: []llm.Response{
+		{Message: `{"items":[
+			{"id":"ctx-1","category":"Rule","content":"one","scope":"global"},
+			{"id":"ctx-1","category":"Rule","content":"two","scope":"global"}
+		]}`},
+		{Message: `{"items":[
+			{"id":"ctx-1","category":"Rule","content":"must stay concise","scope":"global","provenance":["m2"]}
+		]}`},
+	}}
+	c := newTestCompactor(t, model)
+	verified := compaction.CompactedContext{Messages: []compaction.CompactedMessage{
+		{ID: "ctx-1", Message: Item{Category: "Rule", Text: "must be concise", Scope: "global"}, Provenance: []compaction.MessageID{"m1"}},
+	}}
+
+	result, err := c.Compact(context.Background(), verified, []compaction.MessageWithID{
+		{ID: "m2", Message: llm.NewUserMessage("keep it concise")},
+	})
+
+	require.NoError(t, err)
+	require.Len(t, result.Messages, 1)
+	assert.Equal(t, compaction.ContextItemID("ctx-1"), result.Messages[0].ID)
+	assert.Equal(t, Item{Category: "Rule", Text: "must stay concise", Scope: "global"}, result.Messages[0].Message)
+	assert.Equal(t, []compaction.MessageID{"m1", "m2"}, result.Messages[0].Provenance)
+	require.Len(t, model.requests, 2)
+	require.Len(t, model.requests[1].Messages, 2)
+	assert.Contains(t, model.requests[1].Messages[1].Content(), "duplicate context item id")
+}
+
+func TestCompact_StopsAfterBoundedValidationRetries(t *testing.T) {
+	model := &fakeLLM{response: llm.Response{Message: `{"items":[
+		{"id":"ctx-1","category":"Rule","content":"one","scope":"global"},
+		{"id":"ctx-1","category":"Rule","content":"two","scope":"global"}
+	]}`}}
+	c := newTestCompactor(t, model)
+	verified := compaction.CompactedContext{Messages: []compaction.CompactedMessage{
+		{ID: "ctx-1", Message: Item{Category: "Rule", Text: "must be concise", Scope: "global"}, Provenance: []compaction.MessageID{"m1"}},
+	}}
+
+	result, err := c.Compact(context.Background(), verified, []compaction.MessageWithID{
+		{ID: "m2", Message: llm.NewUserMessage("update")},
+	})
+
+	require.ErrorContains(t, err, `duplicate context item id "ctx-1"`)
+	assert.Empty(t, result.Messages)
+	assert.Len(t, model.requests, maxValidationAttempts)
+}
+
 func TestCompact_EmptyInputsReturnAssignedItems(t *testing.T) {
 	model := &fakeLLM{response: llm.Response{Message: `{"items":[
 		{"category":"Note","content":"keep me","scope":"local"}
@@ -235,7 +388,9 @@ func TestCompact_RejectsInvalidIdentityAndProvenance(t *testing.T) {
 			model := &fakeLLM{response: llm.Response{Message: tt.response}}
 			c := newTestCompactor(t, model)
 
-			result, err := c.Compact(context.Background(), verified, nil)
+			result, err := c.Compact(context.Background(), verified, []compaction.MessageWithID{
+				{ID: "m2", Message: llm.NewUserMessage("update")},
+			})
 
 			require.Error(t, err)
 			assert.Empty(t, result.Messages)
@@ -336,7 +491,8 @@ func TestCompact_UpdatedItemWithoutProvenanceDoesNotInheritIncomingIDs(t *testin
 
 func TestCompact_NewItemWithoutProvenanceDoesNotInheritOtherProvenance(t *testing.T) {
 	model := &fakeLLM{response: llm.Response{Message: `{"items":[
-		{"category":"Note","content":"new","scope":"local"}
+		{"category":"Note","content":"new","scope":"local"},
+		{"id":"ctx-1","category":"Rule","content":"existing","scope":"global","provenance":[]}
 	]}`}}
 	c := newTestCompactor(t, model)
 	verified := compaction.CompactedContext{Messages: []compaction.CompactedMessage{
@@ -348,25 +504,165 @@ func TestCompact_NewItemWithoutProvenanceDoesNotInheritOtherProvenance(t *testin
 	})
 
 	require.NoError(t, err)
-	require.Len(t, result.Messages, 1)
+	require.Len(t, result.Messages, 2)
 	assert.NotEqual(t, compaction.ContextItemID("ctx-1"), result.Messages[0].ID)
 	assert.Empty(t, result.Messages[0].Provenance)
+	assert.Equal(t, compaction.ContextItemID("ctx-1"), result.Messages[1].ID)
+	assert.Equal(t, []compaction.MessageID{"m1"}, result.Messages[1].Provenance)
 }
 
 func TestCompact_GeneratedIDAvoidsExistingContextID(t *testing.T) {
 	model := &fakeLLM{response: llm.Response{Message: `{"items":[
-		{"category":"Note","content":"new","scope":"local"}
+		{"category":"Note","content":"new","scope":"local"},
+		{"id":"item-1","category":"Rule","content":"existing","scope":"global","provenance":[]}
 	]}`}}
 	c := newTestCompactor(t, model)
 	verified := compaction.CompactedContext{Messages: []compaction.CompactedMessage{
 		{ID: "item-1", Message: Item{Category: "Rule", Text: "existing", Scope: "global"}, Provenance: []compaction.MessageID{"m1"}},
 	}}
 
-	result, err := c.Compact(context.Background(), verified, nil)
+	result, err := c.Compact(context.Background(), verified, []compaction.MessageWithID{
+		{ID: "m2", Message: llm.NewUserMessage("new item")},
+	})
+
+	require.NoError(t, err)
+	require.Len(t, result.Messages, 2)
+	assert.Equal(t, compaction.ContextItemID("item-2"), result.Messages[0].ID)
+	assert.Equal(t, compaction.ContextItemID("item-1"), result.Messages[1].ID)
+}
+
+func TestCompact_RejectsUnexplainedExistingItemRemoval(t *testing.T) {
+	model := &fakeLLM{response: llm.Response{Message: `{"items":[
+		{"id":null,"category":"Note","content":"staging runs on eu-west-1","scope":"global","provenance":["m3"]}
+	],"removed":[]}`}}
+	c := newTestCompactor(t, model)
+	verified := compaction.CompactedContext{Messages: []compaction.CompactedMessage{
+		{ID: "ctx-1", Message: Item{Category: "Rule", Text: "never deploy main directly", Scope: "global"}, Provenance: []compaction.MessageID{"m1"}},
+		{ID: "ctx-2", Message: Item{Category: "Note", Text: "production uses port 8443", Scope: "global"}, Provenance: []compaction.MessageID{"m2"}},
+	}}
+
+	result, err := c.Compact(context.Background(), verified, []compaction.MessageWithID{
+		{ID: "m3", Message: llm.NewUserMessage("staging runs on eu-west-1")},
+	})
+
+	require.ErrorContains(t, err, `existing context item id "ctx-1" is neither retained nor explicitly removed`)
+	assert.Empty(t, result.Messages)
+	assert.Len(t, model.requests, maxValidationAttempts)
+	assert.Contains(t, model.requests[1].Messages[1].Content(), `existing context item id "ctx-1" is neither retained nor explicitly removed`)
+}
+
+func TestCompact_RejectsMergeWithoutRemovalAccounting(t *testing.T) {
+	model := &fakeLLM{response: llm.Response{Message: `{"items":[
+		{"id":"ctx-1","category":"Rule","content":"be concise and clear","scope":"global","provenance":["m2","m3"]}
+	],"removed":[]}`}}
+	c := newTestCompactor(t, model)
+	verified := compaction.CompactedContext{Messages: []compaction.CompactedMessage{
+		{ID: "ctx-1", Message: Item{Category: "Rule", Text: "be concise", Scope: "global"}, Provenance: []compaction.MessageID{"m1"}},
+		{ID: "ctx-2", Message: Item{Category: "Rule", Text: "be clear", Scope: "global"}, Provenance: []compaction.MessageID{"m2"}},
+	}}
+
+	result, err := c.Compact(context.Background(), verified, []compaction.MessageWithID{
+		{ID: "m3", Message: llm.NewUserMessage("also be clear")},
+	})
+
+	require.ErrorContains(t, err, `existing context item id "ctx-2" is neither retained nor explicitly removed`)
+	assert.Empty(t, result.Messages)
+	assert.Len(t, model.requests, maxValidationAttempts)
+}
+
+func TestCompact_AcceptsExplicitlyRemovedExistingItem(t *testing.T) {
+	model := &fakeLLM{response: llm.Response{Message: `{"items":[
+		{"id":null,"category":"Note","content":"billing migrated to MySQL","scope":"global","provenance":["m2"]}
+	],"removed":[{"id":"ctx-1","reason":"superseded by billing migration"}]}`}}
+	c := newTestCompactor(t, model)
+	verified := compaction.CompactedContext{Messages: []compaction.CompactedMessage{
+		{ID: "ctx-1", Message: Item{Category: "Rule", Text: "billing uses PostgreSQL", Scope: "global"}, Provenance: []compaction.MessageID{"m1"}},
+	}}
+
+	result, err := c.Compact(context.Background(), verified, []compaction.MessageWithID{
+		{ID: "m2", Message: llm.NewUserMessage("billing has migrated to MySQL")},
+	})
 
 	require.NoError(t, err)
 	require.Len(t, result.Messages, 1)
-	assert.Equal(t, compaction.ContextItemID("item-2"), result.Messages[0].ID)
+	assert.Equal(t, "billing migrated to MySQL", result.Messages[0].Message.(Item).Text)
+	assert.Len(t, model.requests, 1)
+}
+
+func TestCompact_AcceptsMergingExistingItemsIntoNewItemWithRemovalAccounting(t *testing.T) {
+	model := &fakeLLM{response: llm.Response{Message: `{"items":[
+		{"id":null,"category":"Rule","content":"be concise and clear","scope":"global","provenance":["m3"]}
+	],"removed":[
+		{"id":"ctx-1","reason":"merged into new combined rule"},
+		{"id":"ctx-2","reason":"merged into new combined rule"}
+	]}`}}
+	c := newTestCompactor(t, model)
+	verified := compaction.CompactedContext{Messages: []compaction.CompactedMessage{
+		{ID: "ctx-1", Message: Item{Category: "Rule", Text: "be concise", Scope: "global"}, Provenance: []compaction.MessageID{"m1"}},
+		{ID: "ctx-2", Message: Item{Category: "Rule", Text: "be clear", Scope: "global"}, Provenance: []compaction.MessageID{"m2"}},
+	}}
+
+	result, err := c.Compact(context.Background(), verified, []compaction.MessageWithID{
+		{ID: "m3", Message: llm.NewUserMessage("be concise and clear")},
+	})
+
+	require.NoError(t, err)
+	require.Len(t, result.Messages, 1)
+	assert.Equal(t, "be concise and clear", result.Messages[0].Message.(Item).Text)
+	assert.Equal(t, []compaction.MessageID{"m3"}, result.Messages[0].Provenance)
+}
+
+func TestCompact_RejectsInvalidRemovalAccounting(t *testing.T) {
+	tests := []struct {
+		name     string
+		items    string
+		removed  string
+		contains string
+	}{
+		{
+			name:     "unknown removed id",
+			items:    `[]`,
+			removed:  `[{"id":"ctx-999","reason":"superseded"}]`,
+			contains: `unknown existing context item id "ctx-999"`,
+		},
+		{
+			name:     "duplicate removed id",
+			items:    `[]`,
+			removed:  `[{"id":"ctx-1","reason":"superseded"},{"id":"ctx-1","reason":"obsolete"}]`,
+			contains: `duplicate removed context item id "ctx-1"`,
+		},
+		{
+			name:     "empty removal reason",
+			items:    `[]`,
+			removed:  `[{"id":"ctx-1","reason":"   "}]`,
+			contains: `empty removal reason for context item id "ctx-1"`,
+		},
+		{
+			name:     "retained and removed",
+			items:    `[{"id":"ctx-1","category":"Rule","content":"keep","scope":"global","provenance":[]}]`,
+			removed:  `[{"id":"ctx-1","reason":"superseded"}]`,
+			contains: `context item id "ctx-1" is both retained and removed`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			model := &fakeLLM{response: llm.Response{Message: `{"items":` + tt.items + `,"removed":` + tt.removed + `}`}}
+			c := newTestCompactor(t, model)
+			verified := compaction.CompactedContext{Messages: []compaction.CompactedMessage{
+				{ID: "ctx-1", Message: Item{Category: "Rule", Text: "existing", Scope: "global"}, Provenance: []compaction.MessageID{"m1"}},
+			}}
+
+			result, err := c.Compact(context.Background(), verified, []compaction.MessageWithID{
+				{ID: "m2", Message: llm.NewUserMessage("update the rule")},
+			})
+
+			require.ErrorContains(t, err, tt.contains)
+			assert.Empty(t, result.Messages)
+			assert.Len(t, model.requests, maxValidationAttempts)
+			assert.Contains(t, model.requests[1].Messages[1].Content(), tt.contains)
+		})
+	}
 }
 
 func TestCompact_RejectsDuplicateCompactedItems(t *testing.T) {
@@ -441,7 +737,9 @@ func TestCompact_RejectsInvalidResponses(t *testing.T) {
 }
 
 func TestCompact_SendsConfiguredPromptAndInput(t *testing.T) {
-	model := &fakeLLM{response: llm.Response{Message: `{"items":[]}`}}
+	model := &fakeLLM{response: llm.Response{Message: `{"items":[
+		{"id":"ctx-1","category":"Rule","content":"must be concise","scope":"global","provenance":[]}
+	],"removed":[]}`}}
 	cfg := testConfig()
 	c, err := New(model, cfg)
 	require.NoError(t, err)
@@ -469,6 +767,17 @@ func TestCompact_SendsConfiguredPromptAndInput(t *testing.T) {
 [m2] user: hello
 [m3] assistant: hi
 [m4] tool: tool result`)
+}
+
+func TestCompact_SendsNoneReasoningEffort(t *testing.T) {
+	model := &fakeLLM{response: llm.Response{Message: `{"items":[]}`}}
+	c := newTestCompactor(t, model)
+
+	_, err := c.Compact(context.Background(), compaction.CompactedContext{}, nil)
+	require.NoError(t, err)
+
+	require.Len(t, model.requests, 1)
+	assert.Equal(t, llm.ReasoningEffort("none"), model.requests[0].ReasoningEffort)
 }
 
 func TestCompact_SendsResponseSchema(t *testing.T) {
@@ -539,6 +848,7 @@ func TestCompact_PropagatesLLMError(t *testing.T) {
 	_, err := c.Compact(context.Background(), compaction.CompactedContext{}, nil)
 
 	require.ErrorIs(t, err, providerErr)
+	assert.Len(t, model.requests, 1)
 }
 
 func TestCompact_NilCompactorReturnsError(t *testing.T) {
@@ -588,13 +898,21 @@ func testConfigWith(mutate func(*Config)) Config {
 }
 
 type fakeLLM struct {
-	response llm.Response
-	err      error
-	requests []llm.Request
+	response  llm.Response
+	responses []llm.Response
+	err       error
+	requests  []llm.Request
 }
 
 func (f *fakeLLM) NextMessage(_ context.Context, request llm.Request) (llm.Response, error) {
 	f.requests = append(f.requests, request)
+	if len(f.responses) > 0 {
+		index := len(f.requests) - 1
+		if index >= len(f.responses) {
+			index = len(f.responses) - 1
+		}
+		return f.responses[index], nil
+	}
 	return f.response, f.err
 }
 

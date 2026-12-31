@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"ai_agent/harness/llm"
+	"github.com/GoutamK2024/yaaa/harness/llm"
 )
 
 func TestClassify_ReturnsKnowledgeCandidates(t *testing.T) {

@@ -78,7 +78,7 @@ func TestClient_NextMessage_SendsDefaultMaxTokens(t *testing.T) {
 	url := testServer(t, defaultHandler(t, testHandlerConfig{
 		response: plainTextResponse("Hello! How can I help?"),
 		requestChecker: func(r *http.Request, req *chatRequest) {
-			require.Equal(t, 4096, req.MaxTokens)
+			require.Equal(t, 8096, req.MaxTokens)
 		},
 	}))
 

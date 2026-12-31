@@ -8,7 +8,7 @@ import (
 const (
 	defaultBaseURL   = "https://api.sarvam.ai"
 	defaultModel     = "sarvam-105b"
-	defaultMaxTokens = 4096
+	defaultMaxTokens = 8096
 	defaultTimeout   = 60 * time.Second
 )
 

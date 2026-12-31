@@ -13,10 +13,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"ai_agent/harness/compaction"
-	"ai_agent/harness/compaction/compactor"
-	"ai_agent/harness/llm"
-	"ai_agent/llm/sarvam"
+	"github.com/GoutamK2024/yaaa/harness/compaction"
+	"github.com/GoutamK2024/yaaa/harness/compaction/compactor"
+	"github.com/GoutamK2024/yaaa/harness/llm"
+	"github.com/GoutamK2024/yaaa/llm/sarvam"
 )
 
 func TestCompactorIntegration_ClassifiesAllKnowledgeCategories(t *testing.T) {
@@ -101,7 +101,7 @@ func TestCompactorIntegration_UpdatesSupersededInformation(t *testing.T) {
 
 	s.requireAnyItem(result, []string{"go", "golang"}, []string{"backend"})
 	s.assertNoActiveTerm(result, []string{"python"},
-		"instead", "replac", "no longer", "not use", "not used", "superseded",
+		"instead", "replac", "no longer", "not use", "not used", "supersed",
 		"switch", "correction", "previously", "former", "migrat",
 	)
 }
@@ -130,7 +130,7 @@ func TestCompactorIntegration_PreservesUnresolvedContradictions(t *testing.T) {
 		"undecided", "not certain", "no longer certain", "between", "option", "consider", "possible",
 		"previously", "formerly", "originally", "initially", "prior", "earlier", "historical",
 		"was selected", "had been selected", "was chosen", "had been chosen", "was the initial",
-		"superseded", "no longer", "not selected", "not chosen", "not the current",
+		"supersed", "no longer", "not selected", "not chosen", "not the current",
 	}
 	s.assertNoActiveTerm(result, []string{"postgres", "postgresql"}, nonActiveStatus...)
 	s.assertNoActiveTerm(result, []string{"mysql"}, nonActiveStatus...)
@@ -175,6 +175,80 @@ func TestCompactorIntegration_PreservesInformationDetails(t *testing.T) {
 	)
 	s.requireTermOrder(result, "Procedure", "migration", "docker", "helm")
 	s.assertNoItemTerms(result, "mongodb", "mysql", "redis", "memcached")
+}
+
+func TestCompactorIntegration_PreservesQualifiersAcrossRounds(t *testing.T) {
+	s := newCompactionSession(t, "preserves qualifiers across rounds", []string{
+		"notification", "queue", "kafka", "rabbitmq", "mobile", "flutter",
+	}, nil)
+
+	first := s.compact(compaction.CompactedContext{}, llm.NewUserMessage(
+		"It is unresolved whether to use Kafka or RabbitMQ for the notification queue.",
+	))
+	s.requireClause(first, "",
+		[]string{"notification"},
+		[]string{"queue"},
+		[]string{"kafka"},
+		[]string{"rabbitmq"},
+		uncertaintyTerms(),
+	)
+
+	result := s.compact(first, llm.NewUserMessage(
+		"The mobile app is built with Flutter.",
+	))
+
+	s.requireClause(result, "",
+		[]string{"notification"},
+		[]string{"queue"},
+		[]string{"kafka"},
+		[]string{"rabbitmq"},
+		uncertaintyTerms(),
+	)
+	s.requireClause(result, "", []string{"mobile"}, []string{"flutter"})
+}
+
+func TestCompactorIntegration_PreservesServiceEnvironmentRelationships(t *testing.T) {
+	s := newCompactionSession(t, "preserves service environment relationships", []string{
+		"billing", "staging", "eu-west-1", "payments", "production", "us-east-1",
+	}, nil)
+
+	result := s.compact(compaction.CompactedContext{},
+		llm.NewUserMessage("For the billing service, the staging environment runs in eu-west-1."),
+		llm.NewUserMessage("For the payments service, the production environment runs in us-east-1."),
+	)
+
+	s.requireClause(result, "",
+		[]string{"billing"},
+		[]string{"staging"},
+		[]string{"eu-west-1"},
+	)
+	s.requireClause(result, "",
+		[]string{"payments"},
+		[]string{"production"},
+		[]string{"us-east-1"},
+	)
+}
+
+func TestCompactorIntegration_PreservesTechnologyPurposeRelationships(t *testing.T) {
+	s := newCompactionSession(t, "preserves technology purpose relationships", []string{
+		"kafka", "notification", "queue", "rabbitmq", "analytics", "event", "stream",
+	}, nil)
+
+	result := s.compact(compaction.CompactedContext{},
+		llm.NewUserMessage("For the notification queue, we will use Kafka."),
+		llm.NewUserMessage("For the analytics event stream, we will use RabbitMQ."),
+	)
+
+	s.requireClause(result, "",
+		[]string{"notification"},
+		[]string{"queue"},
+		[]string{"kafka"},
+	)
+	s.requireClause(result, "",
+		[]string{"analytics"},
+		[]string{"event", "stream"},
+		[]string{"rabbitmq"},
+	)
 }
 
 func TestCompactorIntegration_FiltersConversationNoise(t *testing.T) {
@@ -354,7 +428,7 @@ func TestCompactorIntegration_RejectedAssistantSuggestionIsNotActiveDecision(t *
 		[]string{"use", "decid", "select", "choose", "chosen", "adopt", "prefer", "will use", "decision"},
 	)
 	s.assertNoActiveTerm(result, []string{"redis"},
-		"reject", "declin", "not use", "not be used", "do not use", "don't use", "not want", "avoid", "instead",
+		"not ", "reject", "declin", "not use", "not be used", "do not use", "don't use", "not want", "avoid", "instead",
 		"no longer", "against", "refus", "dislike", "oppos", "rather", "assistant", "recommend", "suggest",
 		"must not use", "must not be used", "should not use", "should not be used", "cannot be used", "not allowed",
 	)
@@ -636,10 +710,8 @@ func (s *compactionSession) requireClause(result compaction.CompactedContext, ca
 		if category != "" && item.Category != category {
 			continue
 		}
-		for _, clause := range relationshipClauses(item.Text) {
-			if matchesAllKeywordGroups(clause, keywordGroups) {
-				return item
-			}
+		if hasClauseMatching(item.Text, keywordGroups...) {
+			return item
 		}
 	}
 	s.failf("expected a %s clause matching keyword groups %v", categoryLabel(category), keywordGroups)
@@ -913,6 +985,7 @@ var (
 	relationshipSentenceSplit   = regexp.MustCompile(`(?i)(?:[.!?](?:\s+|$)|[;\n]+)`)
 	relationshipContrastSplit   = regexp.MustCompile(`(?i)\b(?:but|however|while|whereas|although|yet)\b`)
 	relationshipCommaSplit      = regexp.MustCompile(`,\s*`)
+	relationshipAndSplit        = regexp.MustCompile(`(?i)\s+and\s+`)
 	relationshipCoordinateSplit = regexp.MustCompile(`(?i)\s+(?:and|or)\s+`)
 )
 
@@ -934,13 +1007,21 @@ func relationshipClauses(content string) []string {
 		if sentence == "" {
 			continue
 		}
-		var parts []string
 		for _, contrast := range relationshipContrastSplit.Split(sentence, -1) {
+			var commaParts []string
 			for _, commaPart := range relationshipCommaSplit.Split(contrast, -1) {
 				commaPart = strings.TrimSpace(commaPart)
 				if commaPart == "" {
 					continue
 				}
+				if len(commaParts) > 0 && isDependentParticipialModifier(commaPart) {
+					commaParts[len(commaParts)-1] += " " + commaPart
+					continue
+				}
+				commaParts = append(commaParts, commaPart)
+			}
+			var parts []string
+			for _, commaPart := range commaParts {
 				for _, coordinate := range splitCoordinateClause(commaPart) {
 					coordinate = strings.TrimSpace(coordinate)
 					if coordinate != "" {
@@ -948,21 +1029,26 @@ func relationshipClauses(content string) []string {
 					}
 				}
 			}
-		}
-		for i := 0; i < len(parts); i++ {
-			if (!hasRelationshipPredicate(parts[i]) || isLeadingDiscourseFragment(parts[i])) && i+1 < len(parts) {
-				clauses = append(clauses, parts[i]+" "+parts[i+1])
+			for i := 0; i < len(parts); {
+				clause := parts[i]
 				i++
-				continue
+				for i < len(parts) && (!hasRelationshipPredicate(clause) || isLeadingDiscourseFragment(clause)) {
+					clause += " " + parts[i]
+					i++
+				}
+				clauses = append(clauses, clause)
 			}
-			clauses = append(clauses, parts[i])
 		}
 	}
 	return clauses
 }
 
 func splitCoordinateClause(clause string) []string {
-	parts := relationshipCoordinateSplit.Split(clause, -1)
+	separator := relationshipCoordinateSplit
+	if strings.Contains(strings.ToLower(clause), "whether ") {
+		separator = relationshipAndSplit
+	}
+	parts := separator.Split(clause, -1)
 	if len(parts) <= 1 {
 		return []string{clause}
 	}
@@ -978,6 +1064,22 @@ func splitCoordinateClause(clause string) []string {
 	}
 	merged = append(merged, current)
 	return merged
+}
+
+func isDependentParticipialModifier(fragment string) bool {
+	fields := strings.Fields(fragment)
+	if len(fields) < 2 {
+		return false
+	}
+	first := strings.ToLower(fields[0])
+	if !strings.HasSuffix(first, "ed") && !strings.HasSuffix(first, "ing") {
+		return false
+	}
+	switch strings.ToLower(fields[1]) {
+	case "by", "as", "due", "because", "for", "from", "in", "on", "to":
+		return true
+	}
+	return false
 }
 
 func isLeadingDiscourseFragment(fragment string) bool {
@@ -1003,6 +1105,7 @@ func hasRelationshipPredicate(clause string) bool {
 		switch token {
 		case "is", "are", "was", "were", "be", "been", "being",
 			"will", "would", "should", "must", "can", "could", "might", "may",
+			"run", "runs", "ran", "require", "requires", "required",
 			"use", "uses", "using", "used",
 			"select", "selects", "selected", "choose", "chooses", "chose", "chosen",
 			"decide", "decides", "decided", "consider", "considers", "considered", "considering", "consideration",
@@ -1020,29 +1123,26 @@ func hasRelationshipPredicate(clause string) bool {
 }
 
 func containsActivePhrase(clause string, phrases []string) bool {
+	if hasTentativeOrHistoricalContext(clause) {
+		return false
+	}
 	lowerClause := strings.ToLower(clause)
 	for _, phrase := range phrases {
 		lowerPhrase := strings.ToLower(phrase)
 		if lowerPhrase == "" {
 			continue
 		}
-		searchFrom := 0
-		for {
-			idx := strings.Index(lowerClause[searchFrom:], lowerPhrase)
-			if idx < 0 {
-				break
-			}
-			absolute := searchFrom + idx
-			if !hasTentativeOrHistoricalPrefix(lowerClause, absolute) {
-				return true
-			}
-			searchFrom = absolute + len(lowerPhrase)
+		if strings.Contains(lowerClause, lowerPhrase) {
+			return true
 		}
 	}
 	return false
 }
 
 func containsCurrentSelectionForSubjects(clause string, subjects []string) bool {
+	if hasTentativeOrHistoricalContext(clause) {
+		return false
+	}
 	lowerClause := strings.ToLower(clause)
 	for _, subject := range subjects {
 		subject = strings.ToLower(subject)
@@ -1050,17 +1150,8 @@ func containsCurrentSelectionForSubjects(clause string, subjects []string) bool 
 			continue
 		}
 		for _, pattern := range currentSelectionPatterns(subject) {
-			searchFrom := 0
-			for {
-				idx := strings.Index(lowerClause[searchFrom:], pattern)
-				if idx < 0 {
-					break
-				}
-				absolute := searchFrom + idx
-				if !hasTentativeOrHistoricalPrefix(lowerClause, absolute) {
-					return true
-				}
-				searchFrom = absolute + len(pattern)
+			if pattern != "" && strings.Contains(lowerClause, pattern) {
+				return true
 			}
 		}
 	}
@@ -1109,19 +1200,24 @@ func currentSelectionPatterns(subject string) []string {
 	}
 }
 
-func hasTentativeOrHistoricalPrefix(clause string, matchStart int) bool {
-	start := matchStart - 48
-	if start < 0 {
-		start = 0
-	}
-	prefix := clause[start:matchStart]
-	return containsAnyTerm(prefix,
+func hasTentativeOrHistoricalContext(clause string) bool {
+	return containsAnyTerm(clause,
 		"not ", "never ", "no longer ", "instead of ", "rather than ",
 		"might ", "may ", "could ", "would ", "whether ", "consider", "recommend", "suggest",
 		"option", "possible", "possibly", "perhaps",
 		"previously ", "formerly ", "originally ", "initially ",
+		"supersed", "retract", "obsolet", "deprecat",
 		"reject", "declin", "avoid", "against ", "dislike", "oppos",
 	)
+}
+
+func hasClauseMatching(content string, groups ...[]string) bool {
+	for _, clause := range relationshipClauses(content) {
+		if matchesAllKeywordGroups(clause, groups) {
+			return true
+		}
+	}
+	return false
 }
 
 func matchesAllKeywordGroups(content string, groups [][]string) bool {

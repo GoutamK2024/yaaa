@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"ai_agent/harness/compaction"
-	"ai_agent/harness/compaction/compactor"
-	"ai_agent/harness/llm"
+	"github.com/GoutamK2024/yaaa/harness/compaction"
+	"github.com/GoutamK2024/yaaa/harness/compaction/compactor"
+	"github.com/GoutamK2024/yaaa/harness/llm"
 )
 
 const stabilitySarvamCompletionTokenLimit = 8192

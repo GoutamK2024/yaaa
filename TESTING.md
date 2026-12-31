@@ -63,7 +63,7 @@ Live LLM compactor tests live in `coding/compactor_integration_test.go`. They ar
 
 A successful `make test` or `go test ./...` does not validate the live integration suite because those tests are skipped unless the live environment is configured. Use verbose live-test output to distinguish `PASS`, `SKIP`, and `FAIL`, and run the live command below to validate against Sarvam.
 
-Stability tests in `coding/compactor_stability_integration_test.go` explicitly request a higher `8192`-token completion limit through `sarvam.WithMaxTokens`; this test configuration is separate from the production Sarvam default of `4096`, and metrics record the effective limit. Set `COMPACTOR_COMPREHENSIVE_STABILITY=1` to include the gated comprehensive scenarios.
+Stability tests in `coding/compactor_stability_integration_test.go` explicitly request a higher `8192`-token completion limit through `sarvam.WithMaxTokens`; this test configuration is separate from the production Sarvam default of `8096`, and metrics record the effective limit. Set `COMPACTOR_COMPREHENSIVE_STABILITY=1` to include the gated comprehensive scenarios.
 
 The original regression and incremental stability fixtures changed billing from PostgreSQL to MySQL while still requiring the existing local-run “start PostgreSQL” procedure to remain active. That expectation was invalid: a database migration can invalidate or supersede a dependent procedure, so preserving it unchanged is not evidence of correctness. The fixtures now cover separate outcomes: database migration may remove, update, or mark the dependent procedure obsolete without inventing unstated replacement steps; a scoped migration must preserve an unrelated service's procedure.
 

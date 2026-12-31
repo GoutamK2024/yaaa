@@ -3,7 +3,7 @@ package compaction
 import (
 	"context"
 
-	"ai_agent/harness/llm"
+	"github.com/GoutamK2024/yaaa/harness/llm"
 )
 
 type Message = llm.Message

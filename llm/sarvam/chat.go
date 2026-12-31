@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/GoutamK2024/yaaa/harness/llm"
 )
@@ -201,8 +202,26 @@ func (c *Client) NextMessage(ctx context.Context, req llm.Request) (llm.Response
 	return llm.Response{
 		Message:          content,
 		ReasoningContent: choice.Message.ReasoningContent,
-		FinishReason:     choice.FinishReason,
+		FinishReason:     normalizeFinishReason(choice.FinishReason),
+		RawFinishReason:  choice.FinishReason,
 		ToolCalls:        toolCalls,
 		Usage:            usage,
 	}, nil
+}
+
+func normalizeFinishReason(reason string) llm.FinishReason {
+	switch strings.ToLower(strings.TrimSpace(reason)) {
+	case "stop":
+		return llm.FinishReasonStop
+	case "length", "max_tokens":
+		return llm.FinishReasonLength
+	case "tool_calls", "function_call":
+		return llm.FinishReasonToolCalls
+	case "content_filter":
+		return llm.FinishReasonContentFilter
+	case "refusal":
+		return llm.FinishReasonRefusal
+	default:
+		return llm.FinishReasonUnknown
+	}
 }

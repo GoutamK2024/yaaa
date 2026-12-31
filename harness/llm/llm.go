@@ -48,7 +48,8 @@ type Usage struct {
 type Response struct {
 	Message          string
 	ReasoningContent string
-	FinishReason     string
+	FinishReason     FinishReason
+	RawFinishReason  string
 	ToolCalls        []ToolCall
 	Usage            Usage
 }
@@ -57,6 +58,17 @@ type ReasoningOptions struct {
 	Efforts []ReasoningEffort
 	Default ReasoningEffort
 }
+
+type FinishReason string
+
+const (
+	FinishReasonUnknown       FinishReason = "unknown"
+	FinishReasonStop          FinishReason = "stop"
+	FinishReasonLength        FinishReason = "length"
+	FinishReasonToolCalls     FinishReason = "tool_calls"
+	FinishReasonContentFilter FinishReason = "content_filter"
+	FinishReasonRefusal       FinishReason = "refusal"
+)
 
 type Provider interface {
 	NextMessage(ctx context.Context, request Request) (response Response, err error)

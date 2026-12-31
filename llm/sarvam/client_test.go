@@ -96,8 +96,34 @@ func TestClient_NextMessage_MapsFinishReasonAndReasoningContent(t *testing.T) {
 	resp, err := client.NextMessage(context.Background(), userRequest("compact"))
 
 	require.NoError(t, err)
-	assert.Equal(t, "stop", resp.FinishReason)
+	assert.Equal(t, llm.FinishReasonStop, resp.FinishReason)
+	assert.Equal(t, "stop", resp.RawFinishReason)
 	assert.Equal(t, "internal reasoning", resp.ReasoningContent)
+}
+
+func TestNormalizeFinishReason(t *testing.T) {
+	tests := []struct {
+		name   string
+		reason string
+		want   llm.FinishReason
+	}{
+		{name: "stop", reason: "stop", want: llm.FinishReasonStop},
+		{name: "length", reason: "length", want: llm.FinishReasonLength},
+		{name: "max tokens alias", reason: "max_tokens", want: llm.FinishReasonLength},
+		{name: "tool calls", reason: "tool_calls", want: llm.FinishReasonToolCalls},
+		{name: "function call alias", reason: "function_call", want: llm.FinishReasonToolCalls},
+		{name: "content filter", reason: "content_filter", want: llm.FinishReasonContentFilter},
+		{name: "refusal", reason: "refusal", want: llm.FinishReasonRefusal},
+		{name: "case and whitespace", reason: " STOP ", want: llm.FinishReasonStop},
+		{name: "unknown", reason: "provider_specific", want: llm.FinishReasonUnknown},
+		{name: "empty", reason: "", want: llm.FinishReasonUnknown},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, normalizeFinishReason(tt.reason))
+		})
+	}
 }
 
 func TestClient_NextMessage_WithMaxTokens_SendsConfiguredLimit(t *testing.T) {
